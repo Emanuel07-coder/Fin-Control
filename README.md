@@ -368,6 +368,70 @@ Um checklist detalhado para validação manual no navegador está disponível em
 
 Este projeto está licenciado sob a licença MIT — veja o arquivo [LICENSE](LICENSE) para detalhes.
 
+## Deploy
+
+### Backend — Render
+
+O backend é hospedado no **Render** como Web Service.
+
+**Configuração no Render:**
+1. Conecte o repositório GitHub (`Emanuel07-coder/Fin-Control`)
+2. Crie um **Web Service** com:
+   - **Build Command**: `cd backend && npm ci && npm run build`
+   - **Start Command**: `cd backend && npm start`
+   - **Environment**: Node
+   - **Node Version**: 22
+3. Adicione as variáveis de ambiente (Settings → Environment):
+   - `DATABASE_URL` — PostgreSQL gerenciado do Render (Internal Database) ou externo
+   - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_SECRET` — gere com `openssl rand -base64 64`
+   - `NODE_ENV=production`
+   - `PORT=3001` (o Render usa `PORT` automaticamente)
+   - `APP_URL=https://seu-backend.onrender.com`
+
+**Banco de Dados (PostgreSQL):**
+- Use o **Render PostgreSQL** (Managed Database) para produção
+- Copie a *Internal Database URL* para `DATABASE_URL`
+- O Render executa migrações automaticamente via `prisma migrate deploy` no build (configure no `package.json` ou use `render.yaml`)
+
+**Deploy Automático:**
+- Configurado via GitHub Actions (`.github/workflows/ci-cd.yml`)
+- Secrets necessários no GitHub:
+  - `RENDER_API_KEY` — API Key do Render
+  - `RENDER_BACKEND_SERVICE_ID` — ID do serviço Web no Render
+
+### Frontend — Vercel
+
+O frontend é hospedado no **Vercel**.
+
+**Configuração no Vercel:**
+1. Importe o repositório GitHub
+2. **Framework Preset**: Vite
+3. **Root Directory**: `frontend`
+4. **Build Command**: `npm run build`
+5. **Output Directory**: `dist`
+6. **Install Command**: `npm ci`
+7. Variáveis de ambiente:
+   - `VITE_APP_URL=https://seu-backend.onrender.com` (URL do backend Render)
+
+**Deploy Automático:**
+- Configurado via GitHub Actions (`.github/workflows/ci-cd.yml`)
+- Secrets necessários no GitHub:
+  - `VERCEL_TOKEN` — Token de acesso da Vercel
+  - `VERCEL_ORG_ID` — ID da organização/equipe
+  - `VERCEL_PROJECT_ID` — ID do projeto Vercel
+
+### Secrets do GitHub (Configure em Settings → Secrets and variables → Actions)
+
+| Secret | Descrição | Onde obter |
+|--------|-----------|------------|
+| `RENDER_API_KEY` | API Key do Render | Render Dashboard → Account → API Keys |
+| `RENDER_BACKEND_SERVICE_ID` | ID do Web Service backend | Render Dashboard → Service → Settings → ID |
+| `VERCEL_TOKEN` | Token de acesso Vercel | Vercel → Account → Tokens |
+| `VERCEL_ORG_ID` | ID da organização Vercel | `vercel inspect <project>` ou dashboard |
+| `VERCEL_PROJECT_ID` | ID do projeto Vercel | `vercel inspect <project>` ou dashboard |
+
+---
+
 ## Contribuindo
 
 1. Faça um fork do projeto
