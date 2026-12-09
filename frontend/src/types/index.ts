@@ -73,6 +73,7 @@ export interface Pagination {
   page: number;
   limit: number;
   total: number;
+  totalPages: number;
 }
 
 // API Response wrapper
@@ -85,7 +86,6 @@ export interface ApiResponse<T> {
 // Auth
 export interface AuthTokens {
   accessToken: string;
-  refreshToken: string;
 }
 
 export interface AuthResponse {

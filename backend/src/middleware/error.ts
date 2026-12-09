@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from '../utils/AppError';
 
-export const errorHandler = (err: Error, req: Request, res: Response, next: NextFunction): void => {
+export const errorHandler = (err: Error, req: Request, res: Response, _next: NextFunction): void => {
   console.error(`[${new Date().toISOString()}] ${req.method} ${req.path}: ${err.message}`);
 
   if (err instanceof AppError) {
@@ -18,6 +18,20 @@ export const errorHandler = (err: Error, req: Request, res: Response, next: Next
         message: i.message 
       })),
     });
+    return;
+  }
+
+  const prismaCode = (err as { code?: string }).code;
+  if (prismaCode === 'P2002') {
+    res.status(409).json({ error: 'Registro duplicado: já existe um item com esses dados.' });
+    return;
+  }
+  if (prismaCode === 'P2003') {
+    res.status(409).json({ error: 'Operação bloqueada porque o registro está em uso.' });
+    return;
+  }
+  if (prismaCode === 'P2025') {
+    res.status(404).json({ error: 'Registro não encontrado.' });
     return;
   }
 

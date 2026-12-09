@@ -12,10 +12,8 @@ function currentMonth(): string {
 }
 
 async function truncateTables() {
-  await prisma.transaction.deleteMany();
-  await prisma.budget.deleteMany();
-  await prisma.category.deleteMany();
-  await prisma.user.deleteMany();
+  // Limpeza restrita aos usuários criados por este teste.
+  await prisma.user.deleteMany({ where: { email: { contains: '@test.com' } } });
 }
 
 async function seedUser() {

@@ -1,6 +1,6 @@
 # Fin-Control
 
-Controle financeiro pessoal full-stack com autenticação segura (JWT + refresh tokens), Row Level Security (RLS) no PostgreSQL, gerenciamento de orçamentos, categorias, transações, dashboards e conformidade LGPD/CDC.
+Controle financeiro pessoal full-stack com autenticação segura (JWT + refresh tokens), isolamento de dados por usuário, gerenciamento de orçamentos, categorias, transações, dashboards e conformidade LGPD/CDC.
 
 ## Sumário
 
@@ -51,8 +51,8 @@ graph TB
         API[Rotinas API] --> Middleware[Auth + Rate Limit + Error]
         Middleware --> Controllers[Controllers]
         Controllers --> Services[Services (Lógica de Negócio)]
-        Services --> Prisma[Prisma ORM + RLS Extension]
-        Prisma --> DB[(Banco de Dados PostgreSQL com RLS)]
+        Services --> Prisma[Prisma ORM]
+        Prisma --> DB[(Banco de Dados PostgreSQL)]
     end
 
     Frontend -->|HTTP requests (cookies HttpOnly)| Backend
@@ -62,8 +62,8 @@ graph TB
 ### Camadas da Aplicação
 
 1. **Frontend**: React 18 + Vite, Tailwind CSS para estilização, Lucide React para ícones, Framer Motion para animações, Zustand para estado global, TanStack Query para cache de servidor, React Hook Form + Zod para formulários, Playwright para testes E2E.
-2. **Backend**: API RESTful com Node.js, Express e TypeScript. Prisma ORM com extensão que injeta `app.current_user_id` para políticas de Row Level Security (RLS) no PostgreSQL.
-3. **Banco de Dados**: PostgreSQL com schema Prisma contendo tabelas: `users`, `categories`, `transactions`, `budgets`, `refresh_tokens`. RLS está habilitado em todas as tabelas sensíveis.
+2. **Backend**: API RESTful com Node.js, Express e TypeScript. Prisma ORM; o isolamento entre usuários é garantido na aplicação com filtros por `userId` em todas as consultas e validações de propriedade de categorias.
+3. **Banco de Dados**: PostgreSQL com schema Prisma contendo tabelas: `users`, `categories`, `transactions`, `budgets`, `refresh_tokens`. Políticas de Row Level Security existem no banco como camada adicional para papéis não-donos das tabelas; a conexão da aplicação (dona das tabelas) não é restringida por elas, por isso a proteção principal é o filtro por `userId` na aplicação.
 
 ## 🔌 API Endpoints
 
@@ -182,10 +182,11 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 
 - **JWT com validação obrigatória**: `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET` e `JWT_ACCESS_SECRET` são validadas na inicialização do servidor (`backend/src/config/env.ts`).
 - **Refresh token rotation**: tokens armazenados como cookies HttpOnly, reenviados automaticamente pelo Axios (`withCredentials: true`).
-- **CSRF protection**: token CSRF enviado no header `X-CSRF-Token` para métodos não-GET.
+- **Sessões múltiplas**: login em um dispositivo não derruba os outros; refresh tokens são guardados apenas como hash SHA-256 e só viajam em cookie HttpOnly (nunca no JSON). A sessão é restaurada ao recarregar a página.
+- **CSRF protection**: token CSRF (cookie + header `X-CSRF-Token`) validado no backend com comparação em tempo constante para métodos de escrita com cookies de sessão.
 - **Rate limiting**: limitação de 10 requisições por minuto em rotas de autenticação.
-- **Row Level Security (RLS)**: habilitado nas tabelas `categories`, `transactions`, `budgets` e `refresh_tokens`, com políticas baseadas em `app.current_user_id`.
-- **Defesa em profundidade**: RLS no banco + verificação explícita de propriedade (`userId === existing.userId`) em controllers de update/delete.
+- **Row Level Security (RLS)**: políticas presentes nas tabelas sensíveis como defesa adicional para conexões que não sejam donas das tabelas (a aplicação usa filtros por `userId`).
+- **Defesa em profundidade**: filtros por `userId`, validação de propriedade de categorias e verificação explícita de propriedade em update/delete.
 - **Helmet + CORS**: cabeçalhos de segurança e controle de origem.
 
 ### Conformidade LGPD e CDC (P4)
@@ -252,7 +253,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    No frontend, crie `.env` baseado em:
 
    ```env
-   VITE_APP_URL="http://localhost:3001"
+   VITE_API_URL="http://localhost:3001/api"
    ```
 
 3. **Instalar dependências**
@@ -350,10 +351,12 @@ Um checklist detalhado para validação manual no navegador está disponível em
 
 | Variável | Descrição | Obrigatório |
 |----------|-----------|-------------|
-| `DATABASE_URL` | String de conexão PostgreSQL | Sim |
-| `JWT_SECRET` | Chave para assinar access tokens | Sim |
+| `DATABASE_URL` | String de conexão PostgreSQL (aplicação) | Sim |
+| `DIRECT_URL` | Conexão direta PostgreSQL para migrations | Sim |
+| `FRONTEND_URLS` | Origens extras liberadas no CORS (vírgula) | Não |
+| `JWT_SECRET` | Legado: access tokens, só se `JWT_ACCESS_SECRET` não estiver definida | Não |
 | `JWT_REFRESH_SECRET` | Chave para assinar refresh tokens | Sim |
-| `JWT_ACCESS_SECRET` | Chave adicional para access tokens | Sim |
+| `JWT_ACCESS_SECRET` | Chave principal dos access tokens (precedência sobre `JWT_SECRET`) | Sim* |
 | `PORT` | Porta do servidor | Não (padrão: 3001) |
 | `NODE_ENV` | Ambiente (`development`/`production`) | Não |
 | `APP_URL` | URL pública da aplicação | Não |
@@ -362,7 +365,7 @@ Um checklist detalhado para validação manual no navegador está disponível em
 
 | Variável | Descrição |
 |----------|-----------|
-| `VITE_APP_URL` | URL da API backend |
+| `VITE_API_URL` | URL base da API backend (ex.: `https://seu-backend.onrender.com/api`) |
 
 ## Licença
 
@@ -411,7 +414,7 @@ O frontend é hospedado no **Vercel**.
 5. **Output Directory**: `dist`
 6. **Install Command**: `npm ci`
 7. Variáveis de ambiente:
-   - `VITE_APP_URL=https://seu-backend.onrender.com` (URL do backend Render)
+   - `VITE_API_URL=https://seu-backend.onrender.com/api` (URL da API no Render)
 
 **Deploy Automático:**
 - Configurado via GitHub Actions (`.github/workflows/ci-cd.yml`)

@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { ZodTypeAny, ZodError } from 'zod';
+import { ZodTypeAny } from 'zod';
 
 export const validateBody = (schema: ZodTypeAny) => (
   req: Request,

@@ -1,4 +1,3 @@
-import swaggerJsdoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
 
 const options: any = {
@@ -36,12 +35,9 @@ const options: any = {
       },
     ],
   },
-  // Caminho para os arquivos que contêm as annotations (se usando jsdoc)
-  // Como vamos definir manualmente, deixamos vazio ou apontamos para onde tiveremos os controllers
-  apis: ['./src/routes/*.ts', './src/controllers/*.ts'], // Ajustar conforme a estrutura
 };
 
-const swaggerSpec = swaggerJsdoc(options);
+const swaggerSpec: any = options.definition;
 
 // Adicionar documentação manual do endpoint DELETE /api/auth/me
 swaggerSpec.paths = swaggerSpec.paths || {};
@@ -241,7 +237,7 @@ swaggerSpec.paths['/api/user/me/export'] = {
 
 export const swaggerDocs = (app: any, port: number) => {
   // Rota para o JSON do Swagger
-  app.use('/api/docs.json', swaggerUi.serve, swaggerUi.setup(null, { swaggerOptions: { explorer: true } }));
+  app.get('/api/docs.json', (_req: any, res: any) => res.json(swaggerSpec));
 
   // Rota para a interface do Swagger UI
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));

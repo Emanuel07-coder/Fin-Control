@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   getBudgets,
   upsertBudget,
@@ -10,8 +10,7 @@ import prisma from '../src/config/database';
 
 // Mock prisma
 vi.mock('../src/config/database', () => {
-  return {
-    default: {
+  const mock = {
       budget: {
         findMany: vi.fn(),
         count: vi.fn(),
@@ -23,8 +22,8 @@ vi.mock('../src/config/database', () => {
       category: {
         findFirst: vi.fn(),
       },
-    },
   };
+  return { default: mock, prisma: mock };
 });
 
 const mockPrisma = prisma as unknown as {
@@ -79,7 +78,7 @@ describe('Budget Controller', () => {
       expect(mockRes.json).toHaveBeenCalledWith({
         message: 'Orçamentos carregados',
         data: [{ id: 'b1', userId: 'user-123', categoryId: 'c1', amount: 1000, month: '2024-01' }],
-        pagination: { page: 1, limit: 10, total: 1 },
+        pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
       });
     });
   });
@@ -106,7 +105,7 @@ describe('Budget Controller', () => {
         body: { categoryId: 'c999', amount: 500, month: '2024-01' },
       } as any;
       await expect(upsertBudget(req, mockRes)).rejects.toEqual(
-        new AppError('Categoria não encontrada ou não autorizada', 404)
+        new AppError('Categoria não encontrada', 404)
       );
     });
 
@@ -223,8 +222,9 @@ describe('Budget Controller', () => {
       await updateBudget(req, mockRes);
 
       expect(mockPrisma.budget.update).toHaveBeenCalledWith({
-        where: { id: 'budget-1', userId: 'user-123' },
+        where: { id: 'budget-1' },
         data: { amount: 350 },
+        include: { category: true },
       });
       expect(mockRes.json).toHaveBeenCalledWith({
         message: 'Orçamento atualizado com sucesso',

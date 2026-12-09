@@ -1,16 +1,16 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { AuthRequest } from '../types/express';
 import prisma from '../config/database';
 import { AppError } from '../utils/AppError';
-import { BudgetInput, BudgetUpdateInput, budgetSchema as budgetInputSchema, budgetUpdateSchema } from '../utils/schemas';
+import { BudgetInput, BudgetUpdateInput, budgetSchema as budgetInputSchema, budgetUpdateSchema, paginationSchema } from '../utils/schemas';
+import { assertAccessibleCategory } from '../services/category.service';
 import { ZodError } from 'zod';
 
 export const getBudgets = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = req.user?.userId;
   if (!userId) throw new AppError('Usuário não autenticado', 401);
 
-  const page = Number(req.query.page ?? 1);
-  const limit = Number(req.query.limit ?? 20);
+  const { page, limit } = paginationSchema.parse(req.query);
   const skip = (page - 1) * limit;
 
   const [budgets, total] = await Promise.all([
@@ -27,11 +27,7 @@ export const getBudgets = async (req: AuthRequest, res: Response): Promise<void>
   res.json({
     message: 'Orçamentos carregados',
     data: budgets,
-    pagination: {
-      page,
-      limit,
-      total,
-    },
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   });
 };
 
@@ -50,20 +46,7 @@ export const upsertBudget = async (req: AuthRequest, res: Response): Promise<voi
     throw error;
   }
 
-  // Validar que a categoria existe e é acessível pelo usuário
-  const category = await prisma.category.findFirst({
-    where: {
-      id: validated.categoryId,
-      OR: [
-        { userId },
-        { isDefault: true },
-      ],
-    },
-  });
-
-  if (!category) {
-    throw new AppError('Categoria não encontrada ou não autorizada', 404);
-  }
+  await assertAccessibleCategory(userId, validated.categoryId);
 
   const budget = await prisma.budget.upsert({
     where: {
@@ -115,9 +98,11 @@ export const updateBudget = async (req: AuthRequest, res: Response): Promise<voi
     throw new AppError('Orçamento não encontrado', 404);
   }
 
+  if (validated.categoryId) await assertAccessibleCategory(userId, validated.categoryId);
   const updated = await prisma.budget.update({
-    where: { id: budgetId, userId },
+    where: { id: budgetId },
     data: validated,
+    include: { category: true },
   });
 
   res.json({
@@ -146,4 +131,13 @@ export const deleteBudget = async (req: AuthRequest, res: Response): Promise<voi
   res.json({
     message: 'Orçamento excluído com sucesso',
   });
+};
+export const getBudget = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = req.user?.userId;
+  if (!userId) throw new AppError('Usuário não autenticado', 401);
+  const budget = await prisma.budget.findFirst({
+    where: { id: String(req.params.id), userId }, include: { category: true },
+  });
+  if (!budget) throw new AppError('Orçamento não encontrado', 404);
+  res.json({ message: 'Orçamento carregado', data: budget });
 };

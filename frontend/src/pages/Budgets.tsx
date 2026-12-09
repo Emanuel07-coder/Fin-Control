@@ -129,8 +129,11 @@ const Budgets: React.FC = () => {
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
+  const [page, setPage] = useState(1);
   
-  const { data: budgets, isLoading, error } = useBudgets();
+  const { data, isLoading, error } = useBudgets(page, 20);
+  const budgets = data?.budgets;
+  const pagination = data?.pagination;
   const { data: categories } = useCategories();
   const { data: dashboard } = useDashboard();
   const upsertMutation = useUpsertBudget();
@@ -374,6 +377,14 @@ const Budgets: React.FC = () => {
         )}
       </div>
       
+      {pagination && pagination.totalPages > 1 && (
+        <div className="max-w-7xl mx-auto flex items-center justify-between mt-4">
+          <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+          <span className="text-sm text-paper-dark/60">Página {pagination.page} de {pagination.totalPages} ({pagination.total} orçamentos)</span>
+          <Button variant="secondary" size="sm" disabled={page >= pagination.totalPages} onClick={() => setPage(page + 1)}>Próxima</Button>
+        </div>
+      )}
+
       {/* Modal */}
       <Modal
         isOpen={isModalOpen}

@@ -5,6 +5,7 @@ import {
   createCategoryService,
   updateCategoryService,
   deleteCategoryService,
+  getCategoryService,
 } from '../services/category.service';
 import { AppError } from '../utils/AppError';
 
@@ -59,4 +60,11 @@ export const deleteCategory = async (req: AuthRequest, res: Response): Promise<v
 
   await deleteCategoryService(userId, categoryId);
   res.status(200).json({ message: 'Categoria excluída com sucesso' });
+};
+
+export const getCategory = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = req.user?.userId;
+  if (!userId) throw new AppError('Usuário não autenticado', 401);
+  const result = await getCategoryService(userId, String(req.params.id));
+  res.status(200).json({ message: 'Categoria carregada', data: result.category });
 };

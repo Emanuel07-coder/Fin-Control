@@ -1,21 +1,17 @@
 import bcrypt from 'bcryptjs';
-import { AppError } from './AppError';
 
 const SALT_ROUNDS = 12;
+// Hash descartável usado apenas para igualar o tempo de resposta quando o
+// e-mail não existe, reduzindo enumeração de contas por timing.
+export const DUMMY_PASSWORD_HASH = '$2a$12$QzueRsNPEbK1YZmTYYRlauTYRGTHI9bthgifdXh77B35LHo6PmqS2';
 
-export const hashPassword = async (password: string): Promise<string> => {
-  const hashed = await bcrypt.hash(password, SALT_ROUNDS);
-  return hashed;
-};
+export const hashPassword = async (password: string): Promise<string> =>
+  bcrypt.hash(password, SALT_ROUNDS);
 
-export const comparePassword = async (
-  password: string, 
-  hashed: string
-): Promise<boolean> => {
-  const isMatch = await bcrypt.compare(password, hashed);
-  if (!isMatch) {
-    throw new AppError('Senha inválida', 401);
+export const comparePassword = async (password: string, hashed: string): Promise<boolean> => {
+  try {
+    return await bcrypt.compare(password, hashed);
+  } catch {
+    return false;
   }
-  return true;
 };
-

@@ -18,9 +18,11 @@ const createUniqueTestUser = async (prefix: string) => {
     .post(`${BASE_URL}/auth/register`)
     .send(testUser);
 
-  // Extrai os tokens da resposta do registro
   const accessToken = response.body?.data?.tokens?.accessToken || response.body?.data?.accessToken;
-  const refreshToken = response.body?.data?.tokens?.refreshToken;
+  // Refresh token não vai no JSON: só no cookie HttpOnly.
+  const cookies = (response.headers['set-cookie'] as unknown as string[]) ?? [];
+  const refreshCookie = cookies.find((c) => c.startsWith('refreshToken='));
+  const refreshToken = refreshCookie?.split(';')[0].split('=').slice(1).join('=');
 
   if (!accessToken) {
     throw new Error(`Falha ao obter token para ${prefix}: ${JSON.stringify(response.body)}`);
@@ -114,15 +116,17 @@ describe('Auth Controller', () => {
           password: testUser.password,
         });
 
-      const refreshToken = loginResponse.body.data.tokens.refreshToken;
-
+      expect(loginResponse.body.data.tokens).not.toHaveProperty('refreshToken');
+      const cookies = (loginResponse.headers['set-cookie'] as unknown as string[]) ?? [];
+      const cookie = cookies.find((c) => c.startsWith('refreshToken='))?.split(';')[0];
       const response = await request(app)
         .post(`${BASE_URL}/auth/refresh`)
-        .send({ refreshToken })
+        .set('Cookie', cookie ?? '')
+        .send({})
         .expect(200);
 
       expect(response.body.data).toHaveProperty('accessToken');
-      expect(response.body.data).toHaveProperty('refreshToken');
+      expect(response.body.data).not.toHaveProperty('refreshToken');
     });
 
     it('deve recusar reuso de refresh token já rotacionado (rotacao real)', async () => {
@@ -135,7 +139,9 @@ describe('Auth Controller', () => {
         .send({ refreshToken })
         .expect(200);
 
-      const newRefreshToken = firstRotate.body.data.tokens.refreshToken;
+      const rotateCookies = (firstRotate.headers['set-cookie'] as unknown as string[]) ?? [];
+      const newRefreshToken = rotateCookies.find((c) => c.startsWith('refreshToken='))
+        ?.split(';')[0].split('=').slice(1).join('=');
       expect(newRefreshToken).toBeDefined();
       expect(newRefreshToken).not.toBe(refreshToken);
 
@@ -151,11 +157,11 @@ describe('Auth Controller', () => {
         .send({ refreshToken })
         .expect(401);
 
-      // O novo token deve continuar funcionando
+      // Reuso detectado revoga TODAS as sessões do usuário (inclusive a nova)
       await request(app)
         .post(`${BASE_URL}/auth/refresh`)
         .send({ refreshToken: newRefreshToken })
-        .expect(200);
+        .expect(401);
     });
   });
 
