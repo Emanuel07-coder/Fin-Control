@@ -51,6 +51,8 @@ model Transaction {
   description String?
   date        DateTime
   recurrence  RecurrenceType @default(NONE)
+  recurrenceGroupId String?
+  recurrenceIndex   Int?
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -58,6 +60,8 @@ model Transaction {
   @@index([userId])
   @@index([categoryId])
   @@index([date])
+  @@index([userId, date])
+  @@index([recurrenceGroupId])
   @@map("transactions")
 }
 
@@ -72,17 +76,20 @@ model Budget {
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@unique([userId, categoryId, month])
+  @@index([userId, month])
   @@map("budgets")
 }
 
 model RefreshToken {
   id        String   @id @default(cuid())
   userId    String
-  token     String   @unique
+  token     String   @unique // SHA-256 do refresh token (nunca o token puro)
   expiresAt DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 

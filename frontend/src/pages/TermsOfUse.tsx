@@ -1,7 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ShieldCheck, FileText } from 'lucide-react';
-import { Button } from '../components/ui/button';
+import { FileText } from 'lucide-react';
 import { Alert } from '../components/ui/alert';
 
 export const TermsOfUse: React.FC = () => {

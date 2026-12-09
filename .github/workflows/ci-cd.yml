@@ -13,6 +13,8 @@ env:
   POSTGRES_PASSWORD: postgres
   POSTGRES_DB: fincontrol_test
   DATABASE_URL: postgresql://postgres:***@localhost:5432/fincontrol_test?schema=public
+  DIRECT_URL: postgresql://postgres:***@localhost:5432/fincontrol_test?schema=public
+  FRONTEND_URLS: http://localhost:5173
   JWT_SECRET: test_jwt_secret_key_min_32_chars_long_for_testing_only
   JWT_REFRESH_SECRET: test_jwt_refresh_secret_key_min_32_chars_long_for_testing_only
   JWT_ACCESS_SECRET: test_jwt_access_secret_key_min_32_chars_long_for_testing_only
@@ -41,6 +43,10 @@ jobs:
         working-directory: ./frontend
         run: npm ci
 
+      - name: Generate Prisma Client
+        working-directory: ./backend
+        run: npx prisma generate
+
       - name: TypeCheck backend
         working-directory: ./backend
         run: npx tsc --noEmit
@@ -51,6 +57,10 @@ jobs:
 
       - name: Lint backend
         working-directory: ./backend
+        run: npm run lint
+
+      - name: Lint frontend
+        working-directory: ./frontend
         run: npm run lint
 
       - name: Validate Prisma schema
@@ -102,6 +112,19 @@ jobs:
   frontend-tests:
     name: Frontend Tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ${{ env.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.POSTGRES_DB }}
+        ports: 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ${{ env.POSTGRES_USER }} -d ${{ env.POSTGRES_DB }}"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -120,12 +143,33 @@ jobs:
         working-directory: ./frontend
         run: npm test
 
+      - name: Install backend deps (E2E)
+        working-directory: ./backend
+        run: npm ci
+
+      - name: Prepare backend database (E2E)
+        working-directory: ./backend
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Start backend (E2E)
+        working-directory: ./backend
+        run: |
+          npm run build
+          nohup node dist/server.js > /tmp/backend.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3001/api/health && break || sleep 2; done
+          curl -sf http://localhost:3001/api/health
+
       - name: Install Playwright browsers
         working-directory: ./frontend
         run: npx playwright install --with-deps chromium
 
       - name: Run E2E tests
         working-directory: ./frontend
+        env:
+          VITE_API_URL: /api
         run: npx playwright test
 
   build:

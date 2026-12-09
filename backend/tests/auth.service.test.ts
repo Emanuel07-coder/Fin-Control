@@ -17,11 +17,9 @@ import {
   signRefreshToken,
   rotateRefreshToken,
   revokeAllRefreshTokens,
-  verifyRefreshToken,
+  verifyRefreshTokenSignature,
 } from '../src/utils/jwt';
 import { invalidateUserCache } from '../src/middleware/auth';
-import { z } from 'zod';
-import { registerSchema, loginSchema, refreshSchema, profileSchema, changePasswordSchema } from '../src/utils/schemas';
 
 // Mock dependencies
 vi.mock('../src/config/database', () => {
@@ -43,7 +41,15 @@ vi.mock('../src/config/database', () => {
   };
 });
 vi.mock('../src/utils/password');
-vi.mock('../src/utils/jwt');
+vi.mock('../src/utils/jwt', () => ({
+  signAccessToken: vi.fn(),
+  signRefreshToken: vi.fn(),
+  verifyRefreshToken: vi.fn(),
+  verifyRefreshTokenSignature: vi.fn(),
+  rotateRefreshToken: vi.fn(),
+  revokeAllRefreshTokens: vi.fn(),
+  hashRefreshToken: vi.fn(() => 'a'.repeat(64)),
+}));
 vi.mock('../src/middleware/auth');
 vi.mock('../src/utils/schemas', () => {
   return {
@@ -91,13 +97,8 @@ const mockSignAccessToken = signAccessToken as ReturnType<typeof vi.fn>;
 const mockSignRefreshToken = signRefreshToken as ReturnType<typeof vi.fn>;
 const mockRotateRefreshToken = rotateRefreshToken as ReturnType<typeof vi.fn>;
 const mockRevokeAllRefreshTokens = revokeAllRefreshTokens as ReturnType<typeof vi.fn>;
-const mockVerifyRefreshToken = verifyRefreshToken as ReturnType<typeof vi.fn>;
+const mockVerifyRefreshToken = verifyRefreshTokenSignature as ReturnType<typeof vi.fn>;
 const mockInvalidateUserCache = invalidateUserCache as ReturnType<typeof vi.fn>;
-const mockRegisterSchema = registerSchema as ReturnType<typeof vi.fn>;
-const mockLoginSchema = loginSchema as ReturnType<typeof vi.fn>;
-const mockRefreshSchema = refreshSchema as ReturnType<typeof vi.fn>;
-const mockProfileSchema = profileSchema as ReturnType<typeof vi.fn>;
-const mockChangePasswordSchema = changePasswordSchema as ReturnType<typeof vi.fn>;
 
 describe('Auth Service', () => {
   const mockReq = {
@@ -151,7 +152,7 @@ describe('Auth Service', () => {
       expect(mockPrisma.refreshToken.create).toHaveBeenCalledWith({
         data: {
           userId: 'user-123',
-          token: 'refreshToken',
+          token: expect.stringMatching(/^[a-f0-9]{64}$/),
           expiresAt: expect.any(Date)
         }
       });
@@ -167,7 +168,7 @@ describe('Auth Service', () => {
         secure: false,
         sameSite: 'strict',
         path: '/',
-        maxAge: 60 * 60 * 1000,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
       });
       expect(result).toEqual({
         message: 'Usuário criado com sucesso',
@@ -178,7 +179,7 @@ describe('Auth Service', () => {
             email: 'john@test.com',
             currency: 'BRL'
           },
-          tokens: { accessToken: 'accessToken', refreshToken: 'refreshToken' },
+          tokens: { accessToken: 'accessToken' },
           csrfToken: 'csrfToken'
         }
       });
@@ -213,11 +214,11 @@ describe('Auth Service', () => {
 
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({ where: { email: 'john@test.com' } });
       expect(mockComparePassword).toHaveBeenCalledWith('Secret123', 'hashedPassword');
-      expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-123' } });
+      expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-123', expiresAt: { lt: expect.any(Date) } } });
       expect(mockPrisma.refreshToken.create).toHaveBeenCalledWith({
         data: {
           userId: 'user-123',
-          token: 'refreshToken',
+          token: expect.stringMatching(/^[a-f0-9]{64}$/),
           expiresAt: expect.any(Date)
         }
       });
@@ -230,7 +231,7 @@ describe('Auth Service', () => {
             email: 'john@test.com',
             currency: 'BRL'
           },
-          tokens: { accessToken: 'accessToken', refreshToken: 'refreshToken' },
+          tokens: { accessToken: 'accessToken' },
           csrfToken: 'csrfToken'
         }
       });
@@ -254,7 +255,7 @@ describe('Auth Service', () => {
       mockComparePassword.mockResolvedValue(false);
 
       await expect(loginService(mockReq, mockRes)).rejects.toEqual(
-        new AppError('Senha incorreta', 401)
+        new AppError('Credenciais inválidas', 401)
       );
     });
   });
@@ -264,7 +265,7 @@ describe('Auth Service', () => {
       mockReq.body = { refreshToken: 'oldRefreshToken' };
       mockReq.headers = { cookie: 'refreshToken=oldRefreshToken' };
       const payload = { userId: 'user-123', id: 'user-123' };
-      mockVerifyRefreshToken.mockResolvedValue(payload);
+      mockVerifyRefreshToken.mockReturnValue(payload);
       mockRotateRefreshToken.mockResolvedValue('newRefreshToken');
       mockSignAccessToken.mockReturnValue('newAccessToken');
 
@@ -286,14 +287,13 @@ describe('Auth Service', () => {
         secure: false,
         sameSite: 'strict',
         path: '/',
-        maxAge: 60 * 24 * 60 * 60 * 1000,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
       });
       expect(result).toEqual({
         message: 'Tokens renovados com sucesso',
         data: {
           accessToken: 'newAccessToken',
-          refreshToken: 'newRefreshToken',
-          tokens: { accessToken: 'newAccessToken', refreshToken: 'newRefreshToken' },
+          tokens: { accessToken: 'newAccessToken' },
           csrfToken: 'csrfToken',
         }
       });
@@ -318,7 +318,7 @@ describe('Auth Service', () => {
       await logoutService(mockReq, mockRes);
 
       expect(mockPrisma.refreshToken.deleteMany).toHaveBeenCalledWith({
-        where: { token: 'token123', userId: 'user-123' },
+        where: { token: expect.stringMatching(/^[a-f0-9]{64}$/), userId: 'user-123' },
       });
       expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
         path: '/',

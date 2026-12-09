@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, X } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { Button } from '../components/ui/button';
 
 interface CookieBannerProps {}
@@ -8,14 +8,12 @@ export const CookieBanner: React.FC<CookieBannerProps> = () => {
   const [isVisible, setIsVisible] = useState<boolean>(true);
 
   useEffect(() => {
-    const accepted = localStorage.getItem('cookie_consent');
-    if (accepted === 'true') {
-      setIsVisible(false);
-    }
+    if (localStorage.getItem('cookie_consent') !== null) setIsVisible(false);
   }, []);
 
-  const acceptCookies = () => {
-    localStorage.setItem('cookie_consent', 'true');
+  const choose = (analytics: boolean) => {
+    localStorage.setItem('cookie_consent', analytics ? 'true' : 'false');
+    window.dispatchEvent(new Event('fincontrol-consent'));
     setIsVisible(false);
   };
 
@@ -31,8 +29,7 @@ export const CookieBanner: React.FC<CookieBannerProps> = () => {
               Usamos cookies essenciais para autenticação e segurança da sua conta.
             </p>
             <p className="text-xs text-paper-dark/50 mt-1">
-              Esses cookies são necessários para o funcionamento do site e não
-              coletam dados pessoais sensíveis.
+              Cookies essenciais mantêm sua sessão. Analytics só é ativado se você aceitar.
             </p>
           </div>
         </div>
@@ -40,10 +37,13 @@ export const CookieBanner: React.FC<CookieBannerProps> = () => {
           <Button
             variant="secondary"
             size="sm"
-            onClick={acceptCookies}
+            onClick={() => choose(true)}
             className="border-charcoal-lighter text-paper-dark/80"
           >
             Entendi
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => choose(false)} className="border-charcoal-lighter text-paper-dark/80">
+            Só essenciais
           </Button>
           <Button
             variant="secondary"

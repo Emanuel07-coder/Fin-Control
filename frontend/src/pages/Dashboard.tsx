@@ -1,10 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useDashboard } from '../hooks/useDashboard';
 import { Button } from '../components/ui/button';
 import { Loader2, TrendingUp, TrendingDown, Wallet, LogOut, ArrowRight, Plus, FolderPlus } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { formatCurrency, formatDate } from '../types';
+import { formatCurrency } from '../types';
 import { StatsCardSkeleton } from '../components/ui/skeleton';
 import { CategoryIcon } from './Categories';
 import { BudgetAlertBadge } from '../components/ui/alert';
@@ -76,36 +76,6 @@ const ErrorState: React.FC<{ message: string }> = ({ message }) => (
   </div>
 );
 
-// Empty State Component
-const EmptyState: React.FC = () => (
-  <motion.div
-    initial={{ opacity: 0, scale: 0.95 }}
-    animate={{ opacity: 1, scale: 1 }}
-    transition={{ duration: 0.6 }}
-    className="flex flex-col items-center justify-center py-12"
-  >
-    <div className="relative w-20 h-20 mb-4">
-      <motion.div
-        animate={{ scale: [1, 1.05, 1] }}
-        transition={{ duration: 3, repeat: Infinity }}
-        className="w-full h-full flex items-center justify-center rounded-full bg-charcoal-light/40 border border-charcoal-lighter"
-      >
-        <Wallet className="w-8 h-8 text-gold-accent/40" />
-      </motion.div>
-    </div>
-    <h3 className="text-lg font-display font-bold text-paper-dark mb-1">
-      Nenhuma transação recente
-    </h3>
-    <p className="text-paper-dark/60 text-center max-w-sm text-sm mb-4">
-      Suas movimentações mais recentes aparecerão aqui
-    </p>
-    <Link to="/transactions">
-      <Button size="sm" variant="secondary" className="gap-2">
-        <Plus className="w-3.5 h-3.5" /> Adicionar Transação
-      </Button>
-    </Link>
-  </motion.div>
-);
 
 // Dashboard Component
 const Dashboard: React.FC = () => {
@@ -173,7 +143,6 @@ const Dashboard: React.FC = () => {
     );
   }
 
-  const recentTransactions = dashboard?.recentTransactions || [];
   const alerts = dashboard?.alerts || [];
 
   return (

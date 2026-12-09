@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authenticateToken } from '../middleware/auth';
-import { exportTransactions, exportUserData } from '../controllers/user.controller';
+import { exportTransactions, exportUserData, getMe } from '../controllers/user.controller';
 
 const router = Router();
 
@@ -9,6 +9,7 @@ const router = Router();
 router.use(authenticateToken);
 
 // Rota para exportar transações (Já existia)
+router.get('/me', asyncHandler(getMe));
 router.get('/export', asyncHandler(exportTransactions));
 
 // Rota para exportação completa de dados do usuário (LGPD - Direito à Portabilidade)

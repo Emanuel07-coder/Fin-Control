@@ -8,7 +8,6 @@ import api from '../services/api';
 import { 
   Transaction, 
   TransactionFormData, 
-  ApiResponse,
   Pagination 
 } from '../types';
 
@@ -21,17 +20,17 @@ interface TransactionsParams {
 
 export const useTransactions = (
   params: TransactionsParams = {},
-  options?: Omit<UseQueryOptions<Transaction[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<UseQueryOptions<{ transactions: Transaction[]; pagination: Pagination }>, 'queryKey' | 'queryFn'>
 ) => {
   const { page = 1, limit = 20, categoryId, type } = params;
   
-  return useQuery<Transaction[]>({
+  return useQuery<{ transactions: Transaction[]; pagination: Pagination }>({
     queryKey: ['transactions', params],
     queryFn: async () => {
       const response = await api.get('/transactions', {
         params: { page, limit, categoryId, type },
       });
-      return response.data.data;
+      return { transactions: response.data.data, pagination: response.data.pagination };
     },
     staleTime: 1000 * 60, // 1 minute
     ...options,

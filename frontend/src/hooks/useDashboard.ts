@@ -2,11 +2,6 @@ import { useQuery, UseQueryOptions } from '@tanstack/react-query';
 import api from '../services/api';
 import { DashboardData, getCurrentMonth } from '../types';
 
-interface DashboardParams {
-  startDate?: string;
-  endDate?: string;
-}
-
 interface UseDashboardOptions extends Omit<UseQueryOptions<DashboardData>, 'queryKey' | 'queryFn'> {}
 
 // TD-11: Hook atualizado com suporte a filtro de período (startDate/endDate)

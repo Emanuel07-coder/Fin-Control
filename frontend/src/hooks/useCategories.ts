@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
-import { Category, CategoryFormData, ApiResponse } from '../types';
+import { Category, CategoryFormData } from '../types';
 
 export const useCategories = () => {
   return useQuery<Category[]>({

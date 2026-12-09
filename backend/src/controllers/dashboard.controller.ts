@@ -19,13 +19,16 @@ interface BudgetAlert {
 // Schema para validação de query params
 // ============================================
 
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data deve estar no formato YYYY-MM-DD')
+  .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00.000Z`)), 'Data inválida');
 const dashboardQuerySchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
+  startDate: dateOnly.optional(),
+  endDate: dateOnly.optional(),
+}).refine((v) => !v.startDate || !v.endDate || v.startDate <= v.endDate, {
+  message: 'Data inicial deve ser anterior à data final',
 });
 
-type DashboardQuery = z.infer<typeof dashboardQuerySchema>;
 
 /**
  * Converte uma string de data (YYYY-MM-DD) para um Date no início do dia em UTC.
@@ -71,8 +74,9 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
   if (!userId) throw new AppError('Usuário não autenticado', 401);
 
   // Extrair datas dos query params, com fallback para o mês atual
-  const rawStartDate = req.query.startDate as string | undefined;
-  const rawEndDate = req.query.endDate as string | undefined;
+  const query = dashboardQuerySchema.parse(req.query);
+  const rawStartDate = query.startDate;
+  const rawEndDate = query.endDate;
 
   const startDateStr = rawStartDate || currentMonthStart();
   const endDateStr = rawEndDate || currentMonthEnd();
@@ -127,7 +131,7 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
         where: {
           OR: [
             { userId },
-            { isDefault: true },
+            { userId: null, isDefault: true },
           ],
         },
         orderBy: { name: 'asc' },
@@ -137,13 +141,9 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
       prisma.budget.findMany({
         where: {
           userId,
-          month: {
-            lte: currentMonth,
-          },
+          month: currentMonth,
         },
         include: { category: true },
-        orderBy: { month: 'desc' },
-        take: 12,
       }),
     ]);
 
@@ -177,9 +177,7 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
   );
 
   // Calcular alertas de orçamento em memória
-  const alerts: BudgetAlert[] = budgets
-    .filter((budget) => budget.month === currentMonth)
-    .map((budget) => {
+  const alerts: BudgetAlert[] = budgets.map((budget) => {
       const spentRecord = spentByCategoryMonth.find(
         (s) => s.categoryId === budget.categoryId,
       );
@@ -212,7 +210,7 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
       income,
       expense,
       categories,
-      budgets: budgets.filter((b) => b.month === currentMonth),
+      budgets,
       alerts,
       recentTransactions,
       currentMonthData,
@@ -228,11 +226,11 @@ export const getDashboardCharts = asyncHandler(
     const userId = req.user?.userId;
     if (!userId) throw new AppError('Usuário não autenticado', 401);
 
-    const { startDate, endDate } = req.query;
+    const { startDate, endDate } = dashboardQuerySchema.parse(req.query);
 
     // Fallback para mês atual se datas não fornecidas
-    const startDateStr = (startDate as string) || currentMonthStart();
-    const endDateStr = (endDate as string) || currentMonthEnd();
+    const startDateStr = startDate || currentMonthStart();
+    const endDateStr = endDate || currentMonthEnd();
 
     // Forçar UTC para evitar problemas de fuso horário no PostgreSQL
     const start = startOfDayUtc(startDateStr);

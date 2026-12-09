@@ -12,7 +12,6 @@ import {
   startOfMonth,
   endOfMonth,
   subMonths,
-  format,
 } from 'date-fns';
 import { Skeleton } from '../ui/skeleton';
 import { useDashboardCharts } from '../../hooks/useDashboardCharts';

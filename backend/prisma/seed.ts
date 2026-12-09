@@ -1,4 +1,3 @@
-import { PrismaClient } from '@prisma/client';
 import prisma from '../src/config/database';
 
 const DEFAULT_CATEGORIES = [
@@ -17,11 +16,17 @@ const DEFAULT_CATEGORIES = [
 async function main() {
   console.log('Seeding default categories...');
 
-  await prisma.category.createMany({
-    data: DEFAULT_CATEGORIES,
-    skipDuplicates: true, // baseado em unique constraint
-  });
-  console.log(`Created ${DEFAULT_CATEGORIES.length} default categories`);
+  let created = 0;
+  for (const category of DEFAULT_CATEGORIES) {
+    const existing = await prisma.category.findFirst({
+      where: { userId: null, name: category.name },
+    });
+    if (!existing) {
+      await prisma.category.create({ data: category });
+      created += 1;
+    }
+  }
+  console.log(`Created ${created} default categories (${DEFAULT_CATEGORIES.length - created} já existiam)`);
 
   console.log('Seeding complete!');
 }

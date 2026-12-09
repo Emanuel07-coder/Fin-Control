@@ -3,13 +3,16 @@ import crypto from 'node:crypto';
 import prisma from '../config/database';
 import { AppError } from './AppError';
 
+export const hashRefreshToken = (token: string): string =>
+  crypto.createHash('sha256').update(token).digest('hex');
+
 const ACCESS_EXP = '15m';
 const REFRESH_EXP = '7d';
 
 const getAccessSecret = (): string => {
-  const secret = process.env.JWT_SECRET ?? process.env.JWT_ACCESS_SECRET;
+  const secret = process.env.JWT_ACCESS_SECRET ?? process.env.JWT_SECRET;
   if (!secret) {
-    throw new Error('JWT_SECRET não configurada');
+    throw new Error('JWT_ACCESS_SECRET não configurada');
   }
   return secret;
 };
@@ -52,10 +55,18 @@ export const verifyAccessToken = (token: string): JWTPayload => {
   }
 };
 
+export const verifyRefreshTokenSignature = (token: string): JWTPayload => {
+  try {
+    return jwt.verify(token, getRefreshSecret()) as JWTPayload;
+  } catch {
+    throw new AppError('Refresh token inválido ou expirado', 401);
+  }
+};
+
 export const verifyRefreshToken = async (token: string): Promise<JWTPayload> => {
   try {
     const decoded = jwt.verify(token, getRefreshSecret()) as JWTPayload;
-    const storedToken = await prisma.refreshToken.findUnique({ where: { token } });
+    const storedToken = await prisma.refreshToken.findUnique({ where: { token: hashRefreshToken(token) } });
 
     if (!storedToken || storedToken.expiresAt < new Date()) {
       throw new AppError('Refresh token inválido ou expirado', 401);
@@ -80,7 +91,7 @@ export const rotateRefreshToken = async (
   // Se não existir (já foi rotacionado/revogado), trata como reuso de token
   // revogado: revoga todos os tokens ativos do usuário e recusa a rotação.
   const existingToken = await prisma.refreshToken.findUnique({
-    where: { token: oldToken },
+    where: { token: hashRefreshToken(oldToken) },
   });
 
   if (!existingToken || existingToken.userId !== userId) {
@@ -95,11 +106,11 @@ export const rotateRefreshToken = async (
   // Invalidar o antigo e persistir o novo de forma atômica (ACID)
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   await prisma.$transaction(async (tx) => {
-    await tx.refreshToken.delete({ where: { token: oldToken } });
+    await tx.refreshToken.delete({ where: { token: hashRefreshToken(oldToken) } });
     await tx.refreshToken.create({
       data: {
         userId,
-        token: newRefreshToken,
+        token: hashRefreshToken(newRefreshToken),
         expiresAt,
       },
     });

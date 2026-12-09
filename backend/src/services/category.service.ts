@@ -11,11 +11,11 @@ export const getCategoriesService = async (userId: string) => {
   }
 
   // Filtro explícito por userId (isolamento a nível de aplicação)
+  // Categorias do usuário + categorias padrão (userId null), que também
+  // podem ser usadas em transações e orçamentos.
   const categories = await prisma.category.findMany({
-    where: {
-      userId,
-    },
-    orderBy: { name: 'asc' },
+    where: { OR: [{ userId }, { userId: null, isDefault: true }] },
+    orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
   });
 
   return { categories };
@@ -106,4 +106,18 @@ export const deleteCategoryService = async (userId: string, categoryId: string) 
   });
 
   return { id: categoryId };
+};
+
+/** Garante que a categoria pertence ao usuário ou é uma categoria padrão. */
+export const assertAccessibleCategory = async (userId: string, categoryId: string) => {
+  const category = await prisma.category.findFirst({
+    where: { id: categoryId, OR: [{ userId }, { userId: null, isDefault: true }] },
+  });
+  if (!category) throw new AppError('Categoria não encontrada', 404);
+  return category;
+};
+
+export const getCategoryService = async (userId: string, categoryId: string) => {
+  const category = await assertAccessibleCategory(userId, categoryId);
+  return { category };
 };

@@ -100,7 +100,7 @@ const Login: React.FC = () => {
               className="mb-4 p-4 rounded-lg border border-burgundy-text/20 bg-burgundy-quiet/10 text-burgundy-text text-sm"
             >
               {/* CORREÇÃO AQUI: Extrai a mensagem se for objeto, ou exibe o texto se for string */}
-              {typeof error === 'object' ? (error as any).message : error}
+              {typeof error === 'object' ? (error as { message?: string }).message : error}
             </motion.div>
           )}
 

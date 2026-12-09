@@ -1,20 +1,30 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App.tsx'
 import './index.css'
-import { Analytics } from '@vercel/analytics/react' // <--- 1. Importação correta para React
+import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 
 const queryClient = new QueryClient()
+
+// Analytics/Speed Insights só carregam após consentimento explícito no banner.
+const ConsentedAnalytics: React.FC = () => {
+  const [consented, setConsented] = useState(() => localStorage.getItem('cookie_consent') === 'true')
+  useEffect(() => {
+    const onConsent = () => setConsented(localStorage.getItem('cookie_consent') === 'true')
+    window.addEventListener('fincontrol-consent', onConsent)
+    return () => window.removeEventListener('fincontrol-consent', onConsent)
+  }, [])
+  if (!consented) return null
+  return (<><Analytics /><SpeedInsights /></>)
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />
-      <Analytics /> {/* <--- 2. Adicionado aqui para monitorar todo o app */}
-      <SpeedInsights />
+      <ConsentedAnalytics />
     </QueryClientProvider>
   </React.StrictMode>,
 )
-

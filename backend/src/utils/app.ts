@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import routes from "../routes";
 import { errorHandler } from "../middleware/error";
 import { swaggerDocs } from "./swagger";
+import { csrfProtection } from "../middleware/csrf";
 
 const app = express();
 
@@ -50,30 +51,21 @@ app.use(helmet({
 // CORS - ACEITA ORIGINS DA VERCEL (production + preview)
 // ===========================================================================
 const allowedOrigins = [
-  // Production
   'https://fin-control-kohl.vercel.app',
-  
-  // Regex: aceita QUALQUER preview da Vercel
-  /^https:\/\/fin-control-.*\.vercel\.app$/,
-  
-  // Local development
   'http://localhost:5173',
+  ...(process.env.FRONTEND_URLS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
 ];
 
 app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
     if (allowedOrigins.includes(origin)) return callback(null, true);
-    const isAllowed = allowedOrigins.some(allowed => 
-      allowed instanceof RegExp && allowed.test(origin)
-    );
-    if (isAllowed) return callback(null, true);
     console.warn(`❌ CORS bloqueado para origin: ${origin}`);
     return callback(new Error(`Origem ${origin} não permitida pelo CORS`), false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token'],
   maxAge: 86400,
 }));
 
@@ -107,7 +99,7 @@ const exportLimiter = rateLimit({
 });
 
 app.use(apiLimiter);
-app.use('/api/user/export', exportLimiter);
+app.use(['/api/user/export', '/api/user/me/export'], exportLimiter);
 
 // ===========================================================================
 // BODY PARSER COM LIMITE REDUZIDO (proteção contra DoS por payload)
@@ -115,16 +107,23 @@ app.use('/api/user/export', exportLimiter);
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-// Rotas
-app.use("/api", routes);
+app.use(csrfProtection);
 
-// Health check
+// Health check (antes das rotas autenticadas)
 app.get('/api/health', (req, res) => {
   res.status(200).json({ 
     status: 'ok', 
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development'
   });
+});
+
+// Rotas
+app.use("/api", routes);
+
+// 404 JSON para rotas desconhecidas
+app.use((req, res) => {
+  res.status(404).json({ error: 'Rota não encontrada' });
 });
 
 // Error handler

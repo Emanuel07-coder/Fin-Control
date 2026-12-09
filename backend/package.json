@@ -5,19 +5,20 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
-    "build": "tsc",
-    "start": "prisma migrate deploy && tsx src/server.ts",
+    "build": "prisma generate && tsc",
+    "start": "prisma migrate deploy && node dist/server.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:seed": "ts-node prisma/seed.ts",
     "prisma:studio": "prisma studio",
     "test": "vitest run",
-    "lint": "eslint . --ext .ts"
+    "lint": "eslint src tests prisma --ext .ts",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"prisma/**/*.ts\""
   },
   "dependencies": {
     "@prisma/client": "^6.3.1",
-    "bcrypt": "^6.0.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
@@ -26,15 +27,13 @@
     "helmet": "^7.2.0",
     "jsonwebtoken": "^9.0.3",
     "pdfkit": "^0.15.0",
-    "qs": "^6.16.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7",
+    "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "@types/bcrypt": "^6.0.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
-    "@types/express-rate-limit": "^5.1.3",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.4.1",
     "@types/pdfkit": "^0.13.0",
@@ -45,10 +44,11 @@
     "prisma": "^6.3.1",
     "supertest": "^7.2.2",
     "ts-node-dev": "^2.0.0",
-    "tsc-alias": "^1.8.8",
     "tsx": "^4.7.2",
     "typescript": "^5.5.3",
-    "vitest": "^5.0.2"
+    "vitest": "^5.0.2",
+    "@types/swagger-ui-express": "^4.1.6",
+    "prettier": "^3.3.3"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

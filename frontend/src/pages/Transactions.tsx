@@ -14,7 +14,7 @@ import { Alert } from '../components/ui/alert';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { 
   Plus, Trash2, Edit, TrendingUp, TrendingDown, 
-  Filter, Download, FileSpreadsheet, FileText, Loader2 
+  Filter, FileSpreadsheet, FileText, Loader2 
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { 
@@ -214,10 +214,13 @@ const Transactions: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [isExporting, setIsExporting] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   
-  const { data: transactions, isLoading, error } = useTransactions(
-    { page: 1, limit: 50, type: filter === 'ALL' ? undefined : filter }
+  const { data, isLoading, error } = useTransactions(
+    { page, limit: 20, type: filter === 'ALL' ? undefined : filter }
   );
+  const transactions = data?.transactions;
+  const pagination = data?.pagination;
   const { data: categories } = useCategories();
   const createMutation = useCreateTransaction();
   const updateMutation = useUpdateTransaction();
@@ -360,7 +363,7 @@ const Transactions: React.FC = () => {
           {(['ALL', 'INCOME', 'EXPENSE'] as FilterType[]).map((f) => (
             <button
               key={f}
-              onClick={() => setFilter(f)}
+              onClick={() => { setFilter(f); setPage(1); }}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 filter === f
                   ? 'bg-gold-accent text-rich-black font-semibold'
@@ -462,6 +465,14 @@ const Transactions: React.FC = () => {
         </div>
       </div>
       
+      {pagination && pagination.totalPages > 1 && (
+        <div className="max-w-7xl mx-auto flex items-center justify-between mt-4">
+          <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+          <span className="text-sm text-paper-dark/60">Página {pagination.page} de {pagination.totalPages} ({pagination.total} transações)</span>
+          <Button variant="secondary" size="sm" disabled={page >= pagination.totalPages} onClick={() => setPage(page + 1)}>Próxima</Button>
+        </div>
+      )}
+
       {/* Modal de Criação / Edição */}
       <Modal
         isOpen={isModalOpen}

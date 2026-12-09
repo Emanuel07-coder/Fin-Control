@@ -1,18 +1,18 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useThemeStore } from './store/themeStore';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import Transactions from './pages/Transactions';
-import Categories from './pages/Categories';
-import Budgets from './pages/Budgets';
-import Settings from './pages/Settings';
-import TermsOfUse from './pages/TermsOfUse';
-import PrivacyPolicy from './pages/PrivacyPolicy';
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Transactions = lazy(() => import('./pages/Transactions'));
+const Categories = lazy(() => import('./pages/Categories'));
+const Budgets = lazy(() => import('./pages/Budgets'));
+const Settings = lazy(() => import('./pages/Settings'));
+const TermsOfUse = lazy(() => import('./pages/TermsOfUse'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 import CookieBanner from './components/CookieBanner';
-import { Loader2, LayoutDashboard, Receipt, Tag, Wallet, Menu, X, LogOut } from 'lucide-react';
+import { Loader2, LayoutDashboard, Receipt, Tag, Wallet, Menu, X, LogOut, Settings as SettingsIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // ============================================
@@ -51,7 +51,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     { path: '/transactions', icon: Receipt, label: 'Transações' },
     { path: '/categories', icon: Tag, label: 'Categorias' },
     { path: '/budgets', icon: Wallet, label: 'Orçamentos' },
-    { path: '/settings', icon: Wallet, label: 'Configurações' },
+    { path: '/settings', icon: SettingsIcon, label: 'Configurações' },
   ];
 
   const userCurrency = user?.currency || currency || 'BRL';
@@ -170,6 +170,10 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <Link to="/privacy" className="text-gold-accent hover:text-gold-light hover:underline transition-colors">
               Política de Privacidade
             </Link>
+            <span className="text-paper-dark/40">|</span>
+            <a href="https://github.com/Emanuel07-coder/Fin-Control/issues" target="_blank" rel="noreferrer" className="text-gold-accent hover:text-gold-light hover:underline transition-colors">
+              Fale Conosco
+            </a>
           </div>
           <p className="mt-1 text-xs text-paper-dark/40">© 2026 FinControl. Todos os direitos reservados.</p>
         </footer>
@@ -183,6 +187,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 // ============================================
 const AppContent: React.FC = () => {
   return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-rich-black"><Loader2 className="h-8 w-8 text-gold-accent animate-spin" /></div>}>
     <Routes>
       <Route path="/" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
       <Route path="/login" element={<Login />} />
@@ -196,6 +201,7 @@ const AppContent: React.FC = () => {
       <Route path="/settings" element={<ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
+    </Suspense>
   );
 };
 

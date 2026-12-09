@@ -5,6 +5,7 @@ import {
   createTransactionService,
   updateTransactionService,
   deleteTransactionService,
+  getTransactionService,
   transactionFiltersSchema,
 } from '../services/transaction.service';
 import { AppError } from '../utils/AppError';
@@ -74,7 +75,8 @@ export const updateTransaction = async (req: AuthRequest, res: Response): Promis
     throw error;
   }
 
-  const result = await updateTransactionService(userId, transactionId, validated);
+  const scope = req.query.scope === 'series' ? 'series' : 'single';
+  const result = await updateTransactionService(userId, transactionId, validated, scope);
   res.json({
     message: 'Transação atualizada com sucesso',
     data: result.transaction,
@@ -87,6 +89,13 @@ export const deleteTransaction = async (req: AuthRequest, res: Response): Promis
 
   const transactionId = String(req.params.id);
 
-  await deleteTransactionService(userId, transactionId);
+  await deleteTransactionService(userId, transactionId, req.query.scope === 'series' ? 'series' : 'single');
   res.json({ message: 'Transação excluída com sucesso' });
+};
+
+export const getTransaction = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = req.user?.userId;
+  if (!userId) throw new AppError('Usuário não autenticado', 401);
+  const result = await getTransactionService(userId, String(req.params.id));
+  res.json({ message: 'Transação carregada', data: result.transaction });
 };

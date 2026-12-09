@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { useThemeStore } from '../store/themeStore';
 import { Modal } from '../components/ui/modal';
 import { Alert } from '../components/ui/alert';
 import api from '../services/api';
@@ -8,20 +10,52 @@ import { LogOut, Trash2, User, ShieldAlert, ArrowLeft, Download, ShieldCheck } f
 import { Link } from 'react-router-dom';
 
 export const Settings: React.FC = () => {
-  const { user, logout, deleteAccount } = useAuth();
+  const { user, logout, deleteAccount, updateUser } = useAuth();
+  const { toggleDarkMode } = useThemeStore();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [name, setName] = useState('');
+  const [currency, setCurrency] = useState('BRL');
+  const [darkMode, setDarkMode] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  useEffect(() => {
+    if (user) { setName(user.name); setCurrency(user.currency); setDarkMode(user.darkMode); }
+  }, [user]);
 
   const handleDeleteAccount = async () => {
     setIsDeleting(true);
     try {
       await deleteAccount();
     } catch {
-      // Erro já é tratado no AuthContext (redireciona para /login)
-    } finally {
+      setDeleteError('Não foi possível excluir a conta. Seus dados NÃO foram apagados; tente novamente.');
       setIsDeleting(false);
-      setIsDeleteModalOpen(false);
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    setFeedback(null);
+    try {
+      const response = await api.put('/auth/profile', { name, currency, darkMode });
+      updateUser(response.data.data);
+      if (darkMode !== user?.darkMode) toggleDarkMode();
+      setFeedback('Perfil atualizado com sucesso.');
+    } catch {
+      setFeedback('Não foi possível atualizar o perfil.');
+    }
+  };
+
+  const handleChangePassword = async () => {
+    setFeedback(null);
+    try {
+      await api.post('/auth/change-password', { currentPassword, newPassword });
+      setFeedback('Senha alterada. Todas as sessões foram encerradas; faça login novamente.');
+      setTimeout(logout, 1500);
+    } catch {
+      setFeedback('Não foi possível alterar a senha. Confira a senha atual.');
     }
   };
 
@@ -71,6 +105,38 @@ export const Settings: React.FC = () => {
                 {user?.name || 'Usuário'}
               </h2>
               <p className="text-sm text-paper-dark/60">{user?.email}</p>
+            </div>
+          </div>
+
+          {feedback && <Alert variant="info" title="Configurações">{feedback}</Alert>}
+          <div className="space-y-4 mb-8">
+            <div>
+              <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="settings-name">Nome</label>
+              <Input id="settings-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="settings-currency">Moeda</label>
+              <select id="settings-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark">
+                <option value="BRL">Real (BRL)</option>
+                <option value="USD">Dólar (USD)</option>
+                <option value="EUR">Euro (EUR)</option>
+              </select>
+            </div>
+            <label className="flex items-center gap-3 text-paper-dark">
+              <input type="checkbox" checked={darkMode} onChange={(e) => setDarkMode(e.target.checked)} />
+              Modo escuro
+            </label>
+            <Button onClick={handleSaveProfile}>Salvar perfil</Button>
+            <div className="pt-4 border-t border-charcoal-lighter space-y-4">
+              <div>
+                <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="settings-current-password">Senha atual</label>
+                <Input id="settings-current-password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="settings-new-password">Nova senha</label>
+                <Input id="settings-new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+              </div>
+              <Button variant="secondary" onClick={handleChangePassword} disabled={newPassword.length < 8}>Alterar senha</Button>
             </div>
           </div>
 
@@ -161,6 +227,7 @@ export const Settings: React.FC = () => {
         onClose={() => setIsDeleteModalOpen(false)}
         title="Excluir Minha Conta"
       >
+        {deleteError && <Alert variant="danger" title="Erro">{deleteError}</Alert>}
         <Alert variant="danger" title="Atenção: Ação Irreversível">
           Ao excluir sua conta, todos os seus dados serão permanentemente apagados, incluindo:
         </Alert>

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback, useEffect } from 'react';
-import api, { getRefreshToken, setTokens, getAccessToken, setCsrfToken } from '../services/api';
+import api, { setTokens, setCsrfToken, refreshSession } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { useThemeStore } from '../store/themeStore';
@@ -22,6 +22,7 @@ interface AuthContextType {
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   deleteAccount: () => Promise<void>;
+  updateUser: (user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -38,15 +39,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const token = getAccessToken();
-        if (token) {
-          const response = await api.get('/auth/profile');
-          setUser(response.data.data);
-          setCurrency(response.data.data.currency);
-        }
+        // Restaura a sessão após recarregar a página usando o cookie
+        // HttpOnly de refresh; se não houver sessão, apenas segue deslogado.
+        await refreshSession();
+        const response = await api.get('/auth/profile');
+        setUser(response.data.data);
+        setCurrency(response.data.data.currency as 'BRL' | 'USD' | 'EUR');
       } catch (err) {
         if (err instanceof AxiosError && err.response?.status === 401) {
-          setTokens(null, null);
+          setTokens(null);
           setUser(null);
         }
       } finally {
@@ -54,7 +55,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     };
     initAuth();
-  }, []);
+  }, [setCurrency]);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
@@ -62,23 +63,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       const response = await api.post('/auth/login', { email, password });
       
-      const responseData = response.data as any;
+      const responseData = response.data as { data?: { tokens?: { accessToken?: string }; accessToken?: string; csrfToken?: string; user?: User }; csrfToken?: string };
       const data = responseData?.data;
 
       const tokens = data?.tokens;
       const accessToken = tokens?.accessToken || data?.accessToken;
-      const refreshToken = tokens?.refreshToken || data?.refreshToken;
       const csrfToken = data?.csrfToken || responseData?.csrfToken;
       const user = data?.user;
 
-      if (!accessToken) {
+      if (!accessToken || !user) {
         throw new Error("Erro ao extrair tokens de autenticação do servidor.");
       }
 
-      setTokens(accessToken, refreshToken);
+      setTokens(accessToken);
       setCsrfToken(csrfToken || null);
       setUser(user);
-      setCurrency(user.currency);
+      setCurrency(user.currency as 'BRL' | 'USD' | 'EUR');
 
       navigate('/dashboard');
     } catch (err) {
@@ -96,21 +96,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(true);
     setError(null);
     try {
-      const response = await api.post('/auth/register', { name, email, password });
+      const response = await api.post('/auth/register', { name, email, password, acceptedTerms: true });
       
-      const responseData = response.data as any;
+      const responseData = response.data as { data?: { tokens?: { accessToken?: string }; accessToken?: string; csrfToken?: string; user?: User }; csrfToken?: string };
       const data = responseData?.data;
 
       const tokens = data?.tokens;
       const accessToken = tokens?.accessToken || data?.accessToken;
-      const refreshToken = tokens?.refreshToken || data?.refreshToken;
       const csrfToken = data?.csrfToken || responseData?.csrfToken;
       const user = data?.user;
+      if (!accessToken || !user) throw new Error('Erro ao extrair tokens de autenticação do servidor.');
 
-      setTokens(accessToken, refreshToken);
+      setTokens(accessToken);
       setCsrfToken(csrfToken || null);
       setUser(user);
-      setCurrency(user.currency);
+      setCurrency(user.currency as 'BRL' | 'USD' | 'EUR');
       navigate('/dashboard');
     } catch (err) {
       const message = err instanceof AxiosError
@@ -129,7 +129,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch {
       // Silenciando erro de logout
     } finally {
-      setTokens(null, null);
+      setTokens(null);
       setCsrfToken(null);
       setUser(null);
       setError(null);
@@ -138,20 +138,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [navigate]);
 
   const deleteAccount = useCallback(async () => {
-    try {
-      await api.delete('/auth/me');
-    } catch {
-      // Silenciando erro de exclusão de conta
-    } finally {
-      setTokens(null, null);
-      setCsrfToken(null);
-      setUser(null);
-      setError(null);
-      navigate('/login');
-    }
+    // Erros são propagados: a interface só mostra sucesso se a conta
+    // tiver sido realmente excluída no servidor.
+    await api.delete('/auth/me');
+    setTokens(null);
+    setCsrfToken(null);
+    setUser(null);
+    setError(null);
+    navigate('/login');
   }, [navigate]);
 
-  const value = { user, isAuthenticated, isLoading, error, login, register, logout, deleteAccount };
+  const updateUser = useCallback((updated: User) => {
+    setUser(updated);
+    setCurrency(updated.currency as 'BRL' | 'USD' | 'EUR');
+  }, [setCurrency]);
+
+  const value = { user, isAuthenticated, isLoading, error, login, register, logout, deleteAccount, updateUser };
 
   if (isLoading && !user) {
     return (

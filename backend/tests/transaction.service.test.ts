@@ -39,9 +39,13 @@ vi.mock('../src/config/database', () => {
       count: vi.fn(),
       create: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       delete: vi.fn(),
+      deleteMany: vi.fn(),
     },
+    category: { findFirst: vi.fn() },
   };
   return {
     default: mPrisma,
@@ -56,9 +60,11 @@ const mockPrisma = prisma as unknown as {
     count: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     findUnique: ReturnType<typeof vi.fn>;
+    findFirst: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
   };
+  category: { findFirst: ReturnType<typeof vi.fn> };
 };
 
 describe('Transaction Service', () => {
@@ -104,7 +110,7 @@ describe('Transaction Service', () => {
       });
       expect(result).toEqual({
         transactions: mockTransactions,
-        pagination: { page: 1, limit: 20, total: 1 },
+        pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
       });
     });
 
@@ -117,6 +123,7 @@ describe('Transaction Service', () => {
 
   describe('createTransactionService', () => {
     it('should create a transaction', async () => {
+      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1' });
       mockPrisma.transaction.create.mockResolvedValue({
         id: 'tx1',
         userId: 'user-123',
@@ -163,6 +170,7 @@ describe('Transaction Service', () => {
     });
 
     it('should create recurring transactions in a single atomic batch', async () => {
+      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1' });
       const data = {
         categoryId: 'cat1',
         type: 'INCOME',
@@ -184,6 +192,8 @@ describe('Transaction Service', () => {
           description: 'Salary',
           date: expect.any(Date),
           recurrence: 'MONTHLY',
+          recurrenceGroupId: expect.any(String),
+          recurrenceIndex: 0,
         },
         include: { category: true },
       });
@@ -192,8 +202,9 @@ describe('Transaction Service', () => {
       expect(mockedTxCreateMany).toHaveBeenCalledWith({
         data: expect.arrayContaining([
           expect.objectContaining({
-            recurrence: 'NONE',
-            description: expect.stringMatching(/^\[REC #\d+\]/),
+            recurrence: 'MONTHLY',
+            recurrenceGroupId: expect.any(String),
+            recurrenceIndex: expect.any(Number),
           }),
         ]),
       });
@@ -210,7 +221,7 @@ describe('Transaction Service', () => {
         date: new Date(),
         category: { id: 'cat1', name: 'Salary' },
       };
-      mockPrisma.transaction.findUnique.mockResolvedValue(mockTransaction);
+      mockPrisma.transaction.findFirst.mockResolvedValue(mockTransaction);
       mockPrisma.transaction.update.mockResolvedValue({
         ...mockTransaction,
         amount: 2000,
@@ -222,14 +233,14 @@ describe('Transaction Service', () => {
 
       const result = await updateTransactionService('user-123', 'tx1', data);
 
-      expect(mockPrisma.transaction.findUnique).toHaveBeenCalledWith({
+      expect(mockPrisma.transaction.findFirst).toHaveBeenCalledWith({
         where: { id: 'tx1', userId: 'user-123' },
       });
       expect(mockPrisma.transaction.update).toHaveBeenCalledWith({
-        where: { id: 'tx1', userId: 'user-123' },
-        data: {
+        where: { id: 'tx1' },
+        data: expect.objectContaining({
           amount: 2000,
-        },
+        }),
         include: { category: true },
       });
       expect(result).toEqual({
@@ -241,7 +252,7 @@ describe('Transaction Service', () => {
     });
 
     it('should throw AppError when transaction not found', async () => {
-      mockPrisma.transaction.findUnique.mockResolvedValue(null);
+      mockPrisma.transaction.findFirst.mockResolvedValue(null);
 
       const data = {
         amount: 2000,
@@ -263,20 +274,20 @@ describe('Transaction Service', () => {
         date: new Date(),
         category: { id: 'cat1', name: 'Salary' },
       };
-      mockPrisma.transaction.findUnique.mockResolvedValue(mockTransaction);
+      mockPrisma.transaction.findFirst.mockResolvedValue(mockTransaction);
 
       await deleteTransactionService('user-123', 'tx1');
 
-      expect(mockPrisma.transaction.findUnique).toHaveBeenCalledWith({
+      expect(mockPrisma.transaction.findFirst).toHaveBeenCalledWith({
         where: { id: 'tx1', userId: 'user-123' },
       });
       expect(mockPrisma.transaction.delete).toHaveBeenCalledWith({
-        where: { id: 'tx1', userId: 'user-123' },
+        where: { id: 'tx1' },
       });
     });
 
     it('should throw AppError when transaction not found', async () => {
-      mockPrisma.transaction.findUnique.mockResolvedValue(null);
+      mockPrisma.transaction.findFirst.mockResolvedValue(null);
 
       await expect(
         deleteTransactionService('user-123', 'tx1')
