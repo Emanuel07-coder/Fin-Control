@@ -100,7 +100,7 @@ describe('Transaction Service', () => {
 
       expect(mockPrisma.transaction.findMany).toHaveBeenCalledWith({
         where: { userId: 'user-123' },
-        include: { category: true },
+        include: { category: true, account: true },
         orderBy: { date: 'desc' },
         skip: 0,
         take: 20,
@@ -123,7 +123,7 @@ describe('Transaction Service', () => {
 
   describe('createTransactionService', () => {
     it('should create a transaction', async () => {
-      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1' });
+      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1', type: 'INCOME' });
       mockPrisma.transaction.create.mockResolvedValue({
         id: 'tx1',
         userId: 'user-123',
@@ -148,13 +148,14 @@ describe('Transaction Service', () => {
         data: {
           userId: 'user-123',
           categoryId: 'cat1',
+          accountId: null,
           type: 'INCOME',
           amount: 1000,
           description: 'Salary',
           date: expect.any(Date),
           recurrence: 'NONE',
         },
-        include: { category: true },
+        include: { category: true, account: true },
       });
       expect(result).toEqual({
         transaction: {
@@ -170,7 +171,7 @@ describe('Transaction Service', () => {
     });
 
     it('should create recurring transactions in a single atomic batch', async () => {
-      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1' });
+      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1', type: 'INCOME' });
       const data = {
         categoryId: 'cat1',
         type: 'INCOME',
@@ -187,6 +188,7 @@ describe('Transaction Service', () => {
         data: {
           userId: 'user-123',
           categoryId: 'cat1',
+          accountId: null,
           type: 'INCOME',
           amount: 1000,
           description: 'Salary',
@@ -195,7 +197,7 @@ describe('Transaction Service', () => {
           recurrenceGroupId: expect.any(String),
           recurrenceIndex: 0,
         },
-        include: { category: true },
+        include: { category: true, account: true },
       });
       // Recorrências geradas em lote atômico (createMany), não em loop sequencial
       expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
@@ -216,12 +218,14 @@ describe('Transaction Service', () => {
       const mockTransaction = {
         id: 'tx1',
         userId: 'user-123',
+        categoryId: 'cat1',
         amount: 1000,
         type: 'INCOME',
         date: new Date(),
         category: { id: 'cat1', name: 'Salary' },
       };
       mockPrisma.transaction.findFirst.mockResolvedValue(mockTransaction);
+      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat1', type: 'INCOME' });
       mockPrisma.transaction.update.mockResolvedValue({
         ...mockTransaction,
         amount: 2000,
@@ -241,7 +245,7 @@ describe('Transaction Service', () => {
         data: expect.objectContaining({
           amount: 2000,
         }),
-        include: { category: true },
+        include: { category: true, account: true },
       });
       expect(result).toEqual({
         transaction: {

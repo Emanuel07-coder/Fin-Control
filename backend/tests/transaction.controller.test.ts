@@ -40,7 +40,7 @@ describe('Transaction Controller', () => {
     const categoryResponse = await request(app)
       .post(`${BASE_URL}/categories`)
       .set('Authorization', 'Bearer ' + authToken)
-      .send({ name: 'Test Category', color: '#FF0000', icon: 'test' })
+      .send({ name: 'Test Category', color: '#FF0000', icon: 'test', type: 'BOTH' })
       .expect(201);
 
     categoryId = categoryResponse.body.data.id;
