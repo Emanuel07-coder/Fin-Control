@@ -61,9 +61,9 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const userCurrency = user?.currency || currency || 'BRL';
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-rich-black">
+    <div className="flex flex-col md:flex-row h-dvh w-full overflow-hidden bg-rich-black">
       {/* Top Bar Mobile (com botão Hambúrguer) */}
-      <header className="md:hidden flex items-center justify-between p-4 bg-near-black border-b border-charcoal-lighter sticky top-0 z-40">
+      <header className="md:hidden flex w-full shrink-0 items-center justify-between p-4 bg-near-black border-b border-charcoal-lighter z-40">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-gold-accent to-gold-dark flex items-center justify-center font-bold text-rich-black text-sm">
             F
@@ -94,7 +94,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
       {/* Sidebar (Desktop fixa + Mobile Slide-over) */}
       <aside
-        className={`w-64 flex-none border-r border-charcoal-lighter bg-near-black p-5 z-50 flex flex-col justify-between shrink-0 transition-transform duration-300 ease-in-out ${isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0 fixed md:static top-0 left-0 h-full'}`}
+        className={`fixed md:static top-0 left-0 h-full w-64 max-w-[85vw] flex-none border-r border-charcoal-lighter bg-near-black p-5 z-50 flex flex-col justify-between shrink-0 transition-transform duration-300 ease-in-out ${isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
       >
         <div>
           {/* Logo */}
@@ -158,7 +158,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-y-auto flex flex-col">
+      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col">
         {/* Wrapper do conteúdo (Outlet + Footer) */}
         <div className="flex-1 w-full max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
           {children}
