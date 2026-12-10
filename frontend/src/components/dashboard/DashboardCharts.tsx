@@ -35,19 +35,19 @@ const CARD_CLASS =
 
 const QUICK_FILTERS: Array<{
   label: string;
-  getDates: () => { start: string; end: string };
+  fn: (now: Date) => { start: string; end: string };
 }> = [
   {
     label: 'Mês Atual',
-    getDates: () => ({
-      start: startOfMonth(new Date()).toISOString().split('T')[0],
-      end: endOfMonth(new Date()).toISOString().split('T')[0],
+    fn: (now) => ({
+      start: startOfMonth(now).toISOString().split('T')[0],
+      end: endOfMonth(now).toISOString().split('T')[0],
     }),
   },
   {
     label: 'Mês Passado',
-    getDates: () => {
-      const lastMonth = subMonths(new Date(), 1);
+    fn: (now) => {
+      const lastMonth = subMonths(now, 1);
       return {
         start: startOfMonth(lastMonth).toISOString().split('T')[0],
         end: endOfMonth(lastMonth).toISOString().split('T')[0],
@@ -56,16 +56,16 @@ const QUICK_FILTERS: Array<{
   },
   {
     label: 'Últimos 3 Meses',
-    getDates: () => ({
-      start: startOfMonth(subMonths(new Date(), 2)).toISOString().split('T')[0],
-      end: endOfMonth(new Date()).toISOString().split('T')[0],
+    fn: (now) => ({
+      start: startOfMonth(subMonths(now, 2)).toISOString().split('T')[0],
+      end: endOfMonth(now).toISOString().split('T')[0],
     }),
   },
   {
     label: 'Últimos 12 Meses',
-    getDates: () => ({
-      start: startOfMonth(subMonths(new Date(), 11)).toISOString().split('T')[0],
-      end: endOfMonth(new Date()).toISOString().split('T')[0],
+    fn: (now) => ({
+      start: startOfMonth(subMonths(now, 11)).toISOString().split('T')[0],
+      end: endOfMonth(now).toISOString().split('T')[0],
     }),
   },
 ];
@@ -104,18 +104,61 @@ const renderPercentLabel = ({ x, y, cx, percent, fill }: PieLabelProps) => {
   );
 };
 
-// Tooltip customizado para exibir valores formatados
-const CustomTooltip = ({ active, payload }: TooltipContentProps<number, string>) => {
+const CurrencyTooltip = ({ active, payload }: TooltipContentProps<number, string>) => {
   if (active && payload && payload.length) {
+    const item = payload[0];
     return (
       <div className="rounded-lg border border-charcoal-lighter bg-near-black px-3 py-2 shadow-xl">
-        <p className="text-sm font-medium text-paper">{payload[0].name}</p>
-        <p className="text-sm text-paper-dark">{formatCurrency(payload[0].value as number)}</p>
+        <p className="text-sm font-medium text-paper">{item.name}</p>
+        <p className="text-sm text-paper-dark">
+          {formatCurrency(item.value as number)}
+        </p>
       </div>
     );
   }
   return null;
 };
+
+interface RenderPieChartOptions {
+  title: string;
+  data: ChartItem[];
+  emptyMessage: string;
+}
+
+const renderPieChart = ({ title, data, emptyMessage }: RenderPieChartOptions) => (
+  <div className={CARD_CLASS}>
+    <h3 className="mb-4 text-lg font-semibold text-paper">{title}</h3>
+    {data.length > 0 ? (
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart margin={{ top: 16, right: 36, bottom: 0, left: 36 }}>
+            <Pie
+              data={data}
+              cx="50%"
+              cy="50%"
+              innerRadius={52}
+              outerRadius={80}
+              paddingAngle={2}
+              dataKey="value"
+              label={renderPercentLabel}
+              labelLine={false}
+            >
+              {data.map((entry, index) => (
+                <Cell key={`cell-${index}`} fill={entry.color} />
+              ))}
+            </Pie>
+            <Tooltip content={<CurrencyTooltip />} />
+            <Legend />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+    ) : (
+      <div className="flex h-80 items-center justify-center">
+        <p className="text-paper-dark">{emptyMessage}</p>
+      </div>
+    )}
+  </div>
+);
 
 export const DashboardCharts: React.FC<DashboardChartsProps> = ({
   startDate,
@@ -125,9 +168,8 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({
 }) => {
   const { data, isLoading, error } = useDashboardCharts(startDate, endDate);
 
-  const chartData = useMemo<ChartItem[]>(() => {
-    if (!data?.expensesByCategory) return [];
-    return data.expensesByCategory
+  const withColors = (items?: ChartItem[]): ChartItem[] =>
+    (items ?? [])
       .filter((item) => item.value > 0)
       .map((item, index) => ({
         ...item,
@@ -142,12 +184,36 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({
           '#84CC16',
         ][index % 8],
       }));
+
+  const incomeData = useMemo(
+    () => withColors(data?.incomesByCategory),
+    [data?.incomesByCategory]
+  );
+  const expenseData = useMemo(
+    () => withColors(data?.expensesByCategory),
+    [data?.expensesByCategory]
+  );
+  const balanceData = useMemo<ChartItem[]>(() => {
+    if (!data) return [];
+    const items: ChartItem[] = [];
+    if (data.totalIncome > 0) {
+      items.push({ name: 'Receitas', value: data.totalIncome, color: '#10B981' });
+    }
+    if (data.totalExpenses > 0) {
+      items.push({ name: 'Despesas', value: data.totalExpenses, color: '#EF4444' });
+    }
+    return items;
   }, [data]);
 
-  const handleQuickFilter = (getDates: () => { start: string; end: string }) => {
-    const { start, end } = getDates();
-    setStartDate(start);
-    setEndDate(end);
+  const isActiveFilter = (filter: (typeof QUICK_FILTERS)[number]) => {
+    const dates = filter.fn(new Date());
+    return startDate === dates.start && endDate === dates.end;
+  };
+
+  const handleQuickFilter = (filter: (typeof QUICK_FILTERS)[number]) => {
+    const dates = filter.fn(new Date());
+    setStartDate(dates.start);
+    setEndDate(dates.end);
   };
 
   if (isLoading) {
@@ -175,72 +241,53 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({
     <div className="space-y-4">
       {/* Filtros rápidos e inputs personalizados */}
       <div className="flex flex-wrap items-center gap-2">
-        {QUICK_FILTERS.map((filter) => {
-          const dates = filter.getDates();
-          const isActive = startDate === dates.start && endDate === dates.end;
-          return (
-            <button
-              key={filter.label}
-              onClick={() => handleQuickFilter(filter.getDates)}
-              className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-violet-600 text-white'
-                  : 'border border-charcoal-lighter bg-near-black text-paper-dark hover:bg-charcoal hover:text-paper'
-              }`}
-            >
-              {filter.label}
-            </button>
-          );
-        })}
+        {QUICK_FILTERS.map((filter) => (
+          <button
+            key={filter.label}
+            onClick={() => handleQuickFilter(filter)}
+            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+              isActiveFilter(filter)
+                ? 'bg-violet-600 text-white'
+                : 'border border-charcoal-lighter bg-near-black text-paper-dark hover:bg-charcoal hover:text-paper'
+            }`}
+          >
+            {filter.label}
+          </button>
+        ))}
         <div className="ml-auto flex items-center gap-2">
           <input
             type="date"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e) => setStartDate(toISODate(new Date(e.target.value)))}
             className="rounded-lg border border-charcoal-lighter bg-near-black px-3 py-2 text-sm text-paper"
           />
           <span className="text-paper-dark">até</span>
           <input
             type="date"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e) => setEndDate(toISODate(new Date(e.target.value)))}
             className="rounded-lg border border-charcoal-lighter bg-near-black px-3 py-2 text-sm text-paper"
           />
         </div>
       </div>
 
-      {/* Gráfico de pizza */}
-      <div className={CARD_CLASS}>
-        <h3 className="mb-4 text-lg font-semibold text-paper">Balanço Geral</h3>
-        {chartData.length > 0 ? (
-          <div className="h-80 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart margin={{ top: 16, right: 36, bottom: 0, left: 36 }}>
-                <Pie
-                  data={chartData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={52}
-                  outerRadius={80}
-                  paddingAngle={2}
-                  dataKey="value"
-                  label={renderPercentLabel}
-                  labelLine={false}
-                >
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip />} />
-                <Legend />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <div className="flex h-80 items-center justify-center">
-            <p className="text-paper-dark">Nenhuma despesa encontrada no período selecionado.</p>
-          </div>
-        )}
+      {/* Gráficos de pizza */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {renderPieChart({
+          title: 'Receitas',
+          data: incomeData,
+          emptyMessage: 'Nenhuma receita encontrada no período selecionado.',
+        })}
+        {renderPieChart({
+          title: 'Despesas',
+          data: expenseData,
+          emptyMessage: 'Nenhuma despesa encontrada no período selecionado.',
+        })}
+        {renderPieChart({
+          title: 'Balanço Geral',
+          data: balanceData,
+          emptyMessage: 'Nenhum dado encontrado no período selecionado.',
+        })}
       </div>
     </div>
   );
