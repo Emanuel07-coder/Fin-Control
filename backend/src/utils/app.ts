@@ -27,7 +27,9 @@ app.use(helmet({
       connectSrc: [
         "'self'",
         "https://*.supabase.co",
-        "https://fin-control-kohl.vercel.app"
+        "https://fin-control-kohl.vercel.app",
+        "https://fin-control.me",
+        "https://www.fin-control.me"
       ],
       fontSrc: ["'self'", "data:"],
       objectSrc: ["'none'"],
@@ -52,6 +54,8 @@ app.use(helmet({
 // ===========================================================================
 const allowedOrigins = [
   'https://fin-control-kohl.vercel.app',
+  'https://fin-control.me',
+  'https://www.fin-control.me',
   'http://localhost:5173',
   ...(process.env.FRONTEND_URLS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
 ];
