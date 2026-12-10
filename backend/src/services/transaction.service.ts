@@ -70,7 +70,7 @@ export const createTransactionService = async (userId: string, data: Transaction
   }));
   const transaction = await prisma.$transaction(async (tx) => {
     const main = await tx.transaction.create({
-      data: { userId, categoryId: data.categoryId, type: data.type, amount: data.amount,
+      data: { userId, categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId ?? null,
         description: data.description, date: baseDate, recurrence: data.recurrence,
         recurrenceGroupId: groupId, recurrenceIndex: 0 },
       include: { category: true, account: true },
