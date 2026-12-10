@@ -412,11 +412,11 @@ const Transactions: React.FC = () => {
                     key={tx.id}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    className="flex items-center gap-4 p-4 hover:bg-charcoal-light/30 rounded-lg transition-colors group"
+                    className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 hover:bg-charcoal-light/30 rounded-lg transition-colors group"
                   >
                     {/* Icon */}
                     <div 
-                      className="p-2.5 rounded-full"
+                      className="p-2.5 rounded-full shrink-0"
                       style={{ 
                         backgroundColor: `${category?.color || (tx.type === 'INCOME' ? '#22C55E' : '#EF4444')}25`
                       }}
@@ -440,7 +440,7 @@ const Transactions: React.FC = () => {
                     </div>
                     
                     {/* Amount */}
-                    <div className={`font-display font-bold text-base ${
+                    <div className={`font-display font-bold text-base shrink-0 whitespace-nowrap ${
                       tx.type === 'INCOME' 
                         ? 'text-emerald-text' 
                         : 'text-burgundy-text'
@@ -449,7 +449,7 @@ const Transactions: React.FC = () => {
                     </div>
                     
                     {/* Actions */}
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1 shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                       <button
                         onClick={() => openEditModal(tx)}
                         className="p-1.5 rounded-lg hover:bg-charcoal-lighter text-paper-dark/60 hover:text-gold-accent transition-colors"
