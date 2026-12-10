@@ -35,37 +35,35 @@ const CARD_CLASS =
 
 const QUICK_FILTERS: Array<{
   label: string;
-  fn: (now: Date) => { start: string; end: string };
+  fn: (now: Date) => { start: Date; end: Date };
 }> = [
   {
     label: 'Mês Atual',
     fn: (now) => ({
-      start: startOfMonth(now).toISOString().split('T')[0],
-      end: endOfMonth(now).toISOString().split('T')[0],
+      start: startOfMonth(now),
+      end: endOfMonth(now),
     }),
   },
   {
     label: 'Mês Passado',
     fn: (now) => {
-      const lastMonth = subMonths(now, 1);
-      return {
-        start: startOfMonth(lastMonth).toISOString().split('T')[0],
-        end: endOfMonth(lastMonth).toISOString().split('T')[0],
-      };
+      const start = startOfMonth(subMonths(now, 1));
+      const end = endOfMonth(subMonths(now, 1));
+      return { start, end };
     },
   },
   {
     label: 'Últimos 3 Meses',
     fn: (now) => ({
-      start: startOfMonth(subMonths(now, 2)).toISOString().split('T')[0],
-      end: endOfMonth(now).toISOString().split('T')[0],
+      start: startOfMonth(subMonths(now, 2)),
+      end: endOfMonth(now),
     }),
   },
   {
     label: 'Últimos 12 Meses',
     fn: (now) => ({
-      start: startOfMonth(subMonths(now, 11)).toISOString().split('T')[0],
-      end: endOfMonth(now).toISOString().split('T')[0],
+      start: startOfMonth(subMonths(now, 11)),
+      end: endOfMonth(now),
     }),
   },
 ];
@@ -104,14 +102,19 @@ const renderPercentLabel = ({ x, y, cx, percent, fill }: PieLabelProps) => {
   );
 };
 
-const CurrencyTooltip = ({ active, payload }: TooltipContentProps<number, string>) => {
-  if (active && payload && payload.length) {
-    const item = payload[0];
+// Tooltip customizado para exibir valores formatados
+const CurrencyTooltip = ({
+  active,
+  payload,
+  label,
+}: TooltipContentProps) => {
+  if (active && payload?.length) {
+    const value = Number(payload[0]?.value ?? 0);
     return (
-      <div className="rounded-lg border border-charcoal-lighter bg-near-black px-3 py-2 shadow-xl">
-        <p className="text-sm font-medium text-paper">{item.name}</p>
-        <p className="text-sm text-paper-dark">
-          {formatCurrency(item.value as number)}
+      <div className="bg-charcoal-light border border-charcoal-lighter p-2 rounded shadow">
+        <p className="text-xs text-paper-dark/60">{label}</p>
+        <p className="text-sm font-medium text-paper-dark">
+          {formatCurrency(value)}
         </p>
       </div>
     );
@@ -119,176 +122,139 @@ const CurrencyTooltip = ({ active, payload }: TooltipContentProps<number, string
   return null;
 };
 
-interface RenderPieChartOptions {
-  title: string;
-  data: ChartItem[];
-  emptyMessage: string;
-}
-
-const renderPieChart = ({ title, data, emptyMessage }: RenderPieChartOptions) => (
-  <div className={CARD_CLASS}>
-    <h3 className="mb-4 text-lg font-semibold text-paper">{title}</h3>
-    {data.length > 0 ? (
-      <div className="h-80 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart margin={{ top: 16, right: 36, bottom: 0, left: 36 }}>
-            <Pie
-              data={data}
-              cx="50%"
-              cy="50%"
-              innerRadius={52}
-              outerRadius={80}
-              paddingAngle={2}
-              dataKey="value"
-              label={renderPercentLabel}
-              labelLine={false}
-            >
-              {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={entry.color} />
-              ))}
-            </Pie>
-            <Tooltip content={<CurrencyTooltip />} />
-            <Legend />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-    ) : (
-      <div className="flex h-80 items-center justify-center">
-        <p className="text-paper-dark">{emptyMessage}</p>
-      </div>
-    )}
-  </div>
-);
-
-export const DashboardCharts: React.FC<DashboardChartsProps> = ({
+export function DashboardCharts({
   startDate,
   endDate,
   setStartDate,
   setEndDate,
-}) => {
-  const { data, isLoading, error } = useDashboardCharts(startDate, endDate);
-
-  const withColors = (items?: ChartItem[]): ChartItem[] =>
-    (items ?? [])
-      .filter((item) => item.value > 0)
-      .map((item, index) => ({
-        ...item,
-        color: [
-          '#8B5CF6',
-          '#EC4899',
-          '#F59E0B',
-          '#10B981',
-          '#3B82F6',
-          '#EF4444',
-          '#06B6D4',
-          '#84CC16',
-        ][index % 8],
-      }));
-
-  const incomeData = useMemo(
-    () => withColors(data?.incomesByCategory),
-    [data?.incomesByCategory]
+}: DashboardChartsProps) {
+  const { data, isLoading, isError, error } = useDashboardCharts(
+    startDate,
+    endDate
   );
-  const expenseData = useMemo(
-    () => withColors(data?.expensesByCategory),
-    [data?.expensesByCategory]
-  );
-  const balanceData = useMemo<ChartItem[]>(() => {
-    if (!data) return [];
-    const items: ChartItem[] = [];
-    if (data.totalIncome > 0) {
-      items.push({ name: 'Receitas', value: data.totalIncome, color: '#10B981' });
-    }
-    if (data.totalExpenses > 0) {
-      items.push({ name: 'Despesas', value: data.totalExpenses, color: '#EF4444' });
-    }
-    return items;
-  }, [data]);
 
-  const isActiveFilter = (filter: (typeof QUICK_FILTERS)[number]) => {
-    const dates = filter.fn(new Date());
-    return startDate === dates.start && endDate === dates.end;
+  const handleQuickFilter = (fn: (now: Date) => { start: Date; end: Date }) => {
+    const now = new Date();
+    const { start, end } = fn(now);
+    setStartDate(toISODate(start));
+    setEndDate(toISODate(end));
   };
 
-  const handleQuickFilter = (filter: (typeof QUICK_FILTERS)[number]) => {
-    const dates = filter.fn(new Date());
-    setStartDate(dates.start);
-    setEndDate(dates.end);
-  };
+  const expenses = useMemo(() => data?.expensesByCategory ?? [], [data]);
+  const incomes = useMemo(() => data?.incomesByCategory ?? [], [data]);
+  const balance = useMemo(() => data?.balanceByCategory ?? [], [data]);
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-9 w-32 rounded-full bg-charcoal" />
-          ))}
-        </div>
-        <Skeleton className={`h-80 w-full ${CARD_CLASS}`} />
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={CARD_CLASS}>
+            <Skeleton className="h-64 w-full" />
+          </div>
+        ))}
       </div>
     );
   }
 
-  if (error) {
+  if (isError) {
     return (
-      <div className={`${CARD_CLASS} border-red-500/30`}>
-        <p className="text-red-400">Erro ao carregar dados do gráfico: {error.message}</p>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div
+          key="error"
+          className={`${CARD_CLASS} col-span-full flex h-64 items-center justify-center`}
+        >
+          <p className="text-center">{error?.message || 'Erro ao carregar gráficos'}</p>
+        </div>
       </div>
     );
   }
+
+  const renderPieChart = (
+    title: string,
+    chartData: ChartItem[],
+    emptyMessage: string,
+  ) => (
+    <div className={CARD_CLASS}>
+      <h3 className="text-sm font-semibold text-gold-accent mb-4">
+        {title}
+      </h3>
+      {chartData.length === 0 ? (
+        <div className="flex h-64 items-center justify-center text-paper-dark/50">
+          {emptyMessage}
+        </div>
+      ) : (
+        <ResponsiveContainer width="100%" height={300}>
+          <PieChart margin={{ top: 16, right: 36, bottom: 0, left: 36 }}>
+            <Tooltip content={CurrencyTooltip} />
+            <Legend />
+            <Pie
+              data={chartData}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              innerRadius={52}
+              outerRadius={80}
+              fill="#8884d8"
+              label={renderPercentLabel}
+              labelLine={false}
+            >
+              {chartData.map((entry, index) => (
+                <Cell key={`cell-${entry.name}-${index}`} fill={entry.color} />
+              ))}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+      )}
+    </div>
+  );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Filtros rápidos e inputs personalizados */}
-      <div className="flex flex-wrap items-center gap-2">
-        {QUICK_FILTERS.map((filter) => (
+      <div className="flex flex-wrap gap-3 items-end">
+        {QUICK_FILTERS.map(({ label, fn }) => (
           <button
-            key={filter.label}
-            onClick={() => handleQuickFilter(filter)}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-              isActiveFilter(filter)
-                ? 'bg-violet-600 text-white'
-                : 'border border-charcoal-lighter bg-near-black text-paper-dark hover:bg-charcoal hover:text-paper'
-            }`}
+            key={label}
+            onClick={() => handleQuickFilter(fn)}
+            type="button"
+            className="px-3 py-2 rounded-lg text-sm font-medium transition-colors
+              border border-charcoal-lighter bg-charcoal-light/50 text-paper-dark/70
+              hover:bg-charcoal-light hover:text-paper-dark
+              focus:outline-none focus:ring-2 focus:ring-gold-accent"
           >
-            {filter.label}
+            {label}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-2">
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(toISODate(new Date(e.target.value)))}
-            className="rounded-lg border border-charcoal-lighter bg-near-black px-3 py-2 text-sm text-paper"
-          />
-          <span className="text-paper-dark">até</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(toISODate(new Date(e.target.value)))}
-            className="rounded-lg border border-charcoal-lighter bg-near-black px-3 py-2 text-sm text-paper"
-          />
-        </div>
+        <span className="px-2 text-paper-dark/40">|</span>
+        <label className="text-xs text-paper-dark/50 mr-2">
+          Período personalizado:
+        </label>
+        <input
+          type="date"
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+          className="px-2 py-1.5 rounded border border-charcoal-lighter bg-charcoal-light text-paper-dark text-sm focus:outline-none focus:ring-1 focus:ring-gold-accent"
+        />
+        <span className="text-xs text-paper-dark/50">até</span>
+        <input
+          type="date"
+          value={endDate}
+          onChange={(e) => setEndDate(e.target.value)}
+          className="px-2 py-1.5 rounded border border-charcoal-lighter bg-charcoal-light text-paper-dark text-sm focus:outline-none focus:ring-1 focus:ring-gold-accent"
+        />
       </div>
 
-      {/* Gráficos de pizza */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {renderPieChart({
-          title: 'Receitas',
-          data: incomeData,
-          emptyMessage: 'Nenhuma receita encontrada no período selecionado.',
-        })}
-        {renderPieChart({
-          title: 'Despesas',
-          data: expenseData,
-          emptyMessage: 'Nenhuma despesa encontrada no período selecionado.',
-        })}
-        {renderPieChart({
-          title: 'Balanço Geral',
-          data: balanceData,
-          emptyMessage: 'Nenhum dado encontrado no período selecionado.',
-        })}
+      {/* Grid de gráficos */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {renderPieChart(
+          'Despesas por Categoria',
+          expenses,
+          'Sem despesas no período',
+        )}
+        {renderPieChart('Receitas por Categoria', incomes, 'Sem receitas no período')}
+        {renderPieChart('Balanço Geral', balance, 'Sem dados no período')}
       </div>
     </div>
   );
-};
+}
