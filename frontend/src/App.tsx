@@ -8,6 +8,8 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Transactions = lazy(() => import('./pages/Transactions'));
 const Categories = lazy(() => import('./pages/Categories'));
 const Budgets = lazy(() => import('./pages/Budgets'));
+const Accounts = lazy(() => import('./pages/Accounts'));
+const ImportStatement = lazy(() => import('./pages/ImportStatement'));
 const Settings = lazy(() => import('./pages/Settings'));
 const TermsOfUse = lazy(() => import('./pages/TermsOfUse'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
@@ -51,6 +53,8 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     { path: '/transactions', icon: Receipt, label: 'Transações' },
     { path: '/categories', icon: Tag, label: 'Categorias' },
     { path: '/budgets', icon: Wallet, label: 'Orçamentos' },
+    { path: '/accounts', icon: Wallet, label: 'Contas' },
+    { path: '/import', icon: Receipt, label: 'Importar Extrato' },
     { path: '/settings', icon: SettingsIcon, label: 'Configurações' },
   ];
 
@@ -198,6 +202,8 @@ const AppContent: React.FC = () => {
       <Route path="/transactions" element={<ProtectedRoute><Layout><Transactions /></Layout></ProtectedRoute>} />
       <Route path="/categories" element={<ProtectedRoute><Layout><Categories /></Layout></ProtectedRoute>} />
       <Route path="/budgets" element={<ProtectedRoute><Layout><Budgets /></Layout></ProtectedRoute>} />
+      <Route path="/accounts" element={<ProtectedRoute><Layout><Accounts /></Layout></ProtectedRoute>} />
+      <Route path="/import" element={<ProtectedRoute><Layout><ImportStatement /></Layout></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute><Layout><Settings /></Layout></ProtectedRoute>} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
