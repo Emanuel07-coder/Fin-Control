@@ -184,8 +184,8 @@ export function DashboardCharts({
           {emptyMessage}
         </div>
       ) : (
-        <ResponsiveContainer width="100%" height={300}>
-          <PieChart margin={{ top: 16, right: 36, bottom: 0, left: 36 }}>
+        <ResponsiveContainer width="100%" height={320}>
+          <PieChart margin={{ top: 24, right: 36, bottom: 8, left: 36 }}>
             <Tooltip content={CurrencyTooltip} />
             <Legend />
             <Pie
@@ -193,7 +193,7 @@ export function DashboardCharts({
               dataKey="value"
               nameKey="name"
               cx="50%"
-              cy="50%"
+              cy="46%"
               innerRadius={52}
               outerRadius={80}
               fill="#8884d8"
