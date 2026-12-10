@@ -102,6 +102,7 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
         by: ['type', 'categoryId'],
         where: {
           userId: req.user!.userId,
+          transferGroupId: null,
           date: {
             gte: start,
             lte: end,
