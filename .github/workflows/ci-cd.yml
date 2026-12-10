@@ -12,8 +12,8 @@ env:
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: postgres
   POSTGRES_DB: fincontrol_test
-  DATABASE_URL: postgresql://postgres:***@localhost:5432/fincontrol_test?schema=public
-  DIRECT_URL: postgresql://postgres:***@localhost:5432/fincontrol_test?schema=public
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fincontrol_test?schema=public
+  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/fincontrol_test?schema=public
   FRONTEND_URLS: http://localhost:5173
   JWT_SECRET: test_jwt_secret_key_min_32_chars_long_for_testing_only
   JWT_REFRESH_SECRET: test_jwt_refresh_secret_key_min_32_chars_long_for_testing_only
