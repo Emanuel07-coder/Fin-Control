@@ -102,7 +102,8 @@ const renderPercentLabel = ({ x, y, cx, percent, fill }: PieLabelProps) => {
   );
 };
 
-// Tooltip customizado para exibir valores formatados
+// Tooltip customizado: exibe o valor formatado (ex: 150000 -> "R$ 1.500,00")
+// em vez do valor bruto em centavos (Bug 4).
 const CurrencyTooltip = ({
   active,
   payload,
@@ -130,7 +131,7 @@ export function DashboardCharts({
 }: DashboardChartsProps) {
   const { data, isLoading, isError, error } = useDashboardCharts(
     startDate,
-    endDate
+    endDate,
   );
 
   const handleQuickFilter = (fn: (now: Date) => { start: Date; end: Date }) => {
@@ -142,7 +143,7 @@ export function DashboardCharts({
 
   const expenses = useMemo(() => data?.expensesByCategory ?? [], [data]);
   const incomes = useMemo(() => data?.incomesByCategory ?? [], [data]);
-  const balance = useMemo(() => data?.balanceByCategory ?? [], [data]);
+  const balance = useMemo(() => data?.balance ?? [], [data]);
 
   if (isLoading) {
     return (
@@ -161,7 +162,7 @@ export function DashboardCharts({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div
           key="error"
-          className={`${CARD_CLASS} col-span-full flex h-64 items-center justify-center`}
+          className={`${CARD_CLASS} flex flex-col items-center justify-center text-red-400`}
         >
           <p className="text-center">{error?.message || 'Erro ao carregar gráficos'}</p>
         </div>
@@ -200,7 +201,7 @@ export function DashboardCharts({
               labelLine={false}
             >
               {chartData.map((entry, index) => (
-                <Cell key={`cell-${entry.name}-${index}`} fill={entry.color} />
+                <Cell key={`cell-${index}`} fill={entry.color} />
               ))}
             </Pie>
           </PieChart>
@@ -236,7 +237,7 @@ export function DashboardCharts({
           onChange={(e) => setStartDate(e.target.value)}
           className="px-2 py-1.5 rounded border border-charcoal-lighter bg-charcoal-light text-paper-dark text-sm focus:outline-none focus:ring-1 focus:ring-gold-accent"
         />
-        <span className="text-xs text-paper-dark/50">até</span>
+        <span className="px-1 text-paper-dark/40">até</span>
         <input
           type="date"
           value={endDate}
