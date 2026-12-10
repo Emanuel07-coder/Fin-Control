@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { prisma } from '../config/database';
 import { AppError } from '../utils/AppError';
-import { TransactionInput, TransactionUpdateInput } from '../utils/schemas';
+import { TransactionInput, TransactionUpdateInput, TransactionBatchInput } from '../utils/schemas';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { assertAccessibleCategory } from './category.service';
 import { occurrenceDate } from '../utils/recurrence';
+import { assertAccessibleAccount } from './account.service';
 
 const validDate = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data inválida');
 export const transactionFiltersSchema = z.object({
@@ -33,7 +34,7 @@ export const getTransactionsService = async (userId: string, filters: Transactio
   }
   const [transactions, total] = await Promise.all([
     prisma.transaction.findMany({
-      where, include: { category: true }, orderBy: { date: 'desc' },
+      where, include: { category: true, account: true }, orderBy: { date: 'desc' },
       skip: (page - 1) * limit, take: limit,
     }),
     prisma.transaction.count({ where }),
@@ -43,26 +44,27 @@ export const getTransactionsService = async (userId: string, filters: Transactio
 
 export const getTransactionService = async (userId: string, transactionId: string) => {
   const transaction = await prisma.transaction.findFirst({
-    where: { id: transactionId, userId }, include: { category: true },
+    where: { id: transactionId, userId }, include: { category: true, account: true },
   });
   if (!transaction) throw new AppError('Transação não encontrada', 404);
   return { transaction };
 };
 
 export const createTransactionService = async (userId: string, data: TransactionInput) => {
-  await assertAccessibleCategory(userId, data.categoryId);
+  await assertAccessibleCategory(userId, data.categoryId, data.type);
+  if (data.accountId) await assertAccessibleAccount(userId, data.accountId);
   const baseDate = new Date(data.date);
   if (data.recurrence === 'NONE') {
     const transaction = await prisma.transaction.create({
-      data: { userId, categoryId: data.categoryId, type: data.type, amount: data.amount,
+      data: { userId, categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId ?? null,
         description: data.description, date: baseDate, recurrence: data.recurrence },
-      include: { category: true },
+      include: { category: true, account: true },
     });
     return { transaction, statusCode: 201 };
   }
   const groupId = crypto.randomUUID();
   const installments: Prisma.TransactionCreateManyInput[] = Array.from({ length: 12 }, (_, i) => ({
-    userId, categoryId: data.categoryId, type: data.type, amount: data.amount,
+    userId, categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId ?? null,
     description: data.description, date: occurrenceDate(baseDate, data.recurrence, i + 1),
     recurrence: data.recurrence, recurrenceGroupId: groupId, recurrenceIndex: i + 1,
   }));
@@ -71,7 +73,7 @@ export const createTransactionService = async (userId: string, data: Transaction
       data: { userId, categoryId: data.categoryId, type: data.type, amount: data.amount,
         description: data.description, date: baseDate, recurrence: data.recurrence,
         recurrenceGroupId: groupId, recurrenceIndex: 0 },
-      include: { category: true },
+      include: { category: true, account: true },
     });
     await tx.transaction.createMany({ data: installments });
     return main;
@@ -84,13 +86,14 @@ export const updateTransactionService = async (
 ) => {
   const existing = await prisma.transaction.findFirst({ where: { id: transactionId, userId } });
   if (!existing) throw new AppError('Transação não encontrada', 404);
-  if (data.categoryId) await assertAccessibleCategory(userId, data.categoryId);
+  await assertAccessibleCategory(userId, data.categoryId ?? existing.categoryId, data.type ?? existing.type);
+  if (data.accountId) await assertAccessibleAccount(userId, data.accountId);
   const updated = await prisma.transaction.update({
     where: { id: transactionId },
-    data: { categoryId: data.categoryId, type: data.type, amount: data.amount,
+    data: { categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId,
       description: data.description, date: data.date ? new Date(data.date) : undefined,
       recurrence: data.recurrence },
-    include: { category: true },
+    include: { category: true, account: true },
   });
   if (scope === 'series' && existing.recurrenceGroupId) {
     // Atualiza as ocorrências futuras da série (sem mexer nas datas delas).
@@ -118,4 +121,71 @@ export const deleteTransactionService = async (
     await prisma.transaction.delete({ where: { id: transactionId } });
   }
   return { id: transactionId };
+};
+
+
+const normalizeDescription = (value?: string | null): string =>
+  (value ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Importação em lote (extrato): valida categoria/conta, pula duplicados
+ * (mesma data + tipo + valor + descrição, no banco ou dentro do lote)
+ * e cria o restante numa única transação de banco.
+ */
+export const createTransactionsBatchService = async (
+  userId: string,
+  data: TransactionBatchInput,
+) => {
+  if (data.accountId) await assertAccessibleAccount(userId, data.accountId);
+  const categoryIds = [...new Set(data.transactions.map((tx) => tx.categoryId))];
+  for (const categoryId of categoryIds) {
+    const types = new Set(
+      data.transactions.filter((tx) => tx.categoryId === categoryId).map((tx) => tx.type),
+    );
+    for (const type of types) {
+      await assertAccessibleCategory(userId, categoryId, type);
+    }
+  }
+
+  const dates = data.transactions.map((tx) => new Date(tx.date));
+  const minDate = new Date(Math.min(...dates.map((d) => d.getTime())));
+  const maxDate = new Date(Math.max(...dates.map((d) => d.getTime())));
+  maxDate.setUTCDate(maxDate.getUTCDate() + 1);
+  const existing = await prisma.transaction.findMany({
+    where: { userId, date: { gte: minDate, lt: maxDate } },
+    select: { date: true, type: true, amount: true, description: true },
+  });
+  const keyOf = (tx: { date: Date | string; type: string; amount: number; description?: string | null }) =>
+    `${new Date(tx.date).toISOString().slice(0, 10)}|${tx.type}|${tx.amount}|${normalizeDescription(tx.description)}`;
+  const seen = new Set(existing.map(keyOf));
+
+  const toCreate: Prisma.TransactionCreateManyInput[] = [];
+  let skipped = 0;
+  for (const tx of data.transactions) {
+    const key = keyOf(tx);
+    if (seen.has(key)) {
+      skipped += 1;
+      continue;
+    }
+    seen.add(key);
+    toCreate.push({
+      userId,
+      categoryId: tx.categoryId,
+      accountId: data.accountId ?? null,
+      type: tx.type,
+      amount: tx.amount,
+      description: tx.description,
+      date: new Date(tx.date),
+      recurrence: 'NONE',
+    });
+  }
+
+  if (toCreate.length > 0) {
+    await prisma.transaction.createMany({ data: toCreate });
+  }
+  return { created: toCreate.length, skipped, statusCode: 201 };
 };

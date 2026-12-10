@@ -23,13 +23,13 @@ export const getCategoriesService = async (userId: string) => {
 
 export const createCategoryService = async (
   userId: string,
-  data: { name: string; color?: string; icon?: string }
+  data: { name: string; color?: string; icon?: string; type?: 'INCOME' | 'EXPENSE' | 'BOTH' }
 ) => {
   if (!userId) {
     throw new AppError('Usuário não autenticado', 400);
   }
 
-  const { name, color, icon } = data;
+  const { name, color, icon, type } = data;
 
   if (!name) {
     throw new AppError('Nome da categoria é obrigatório', 400);
@@ -40,6 +40,7 @@ export const createCategoryService = async (
       name,
       color: color || '#6B7280',
       icon: icon || 'tag',
+      type: type || 'EXPENSE',
       userId, // Vincula a nova categoria ao usuário logado
     },
   });
@@ -50,13 +51,13 @@ export const createCategoryService = async (
 export const updateCategoryService = async (
   userId: string,
   categoryId: string,
-  data: { name?: string; color?: string; icon?: string }
+  data: { name?: string; color?: string; icon?: string; type?: 'INCOME' | 'EXPENSE' | 'BOTH' }
 ) => {
   if (!userId) {
     throw new AppError('Usuário não autenticado', 401);
   }
 
-  const { name, color, icon } = data;
+  const { name, color, icon, type } = data;
 
   const existing = await prisma.category.findUnique({
     where: { id: categoryId, userId },
@@ -77,6 +78,7 @@ export const updateCategoryService = async (
       name: name ?? existing.name,
       color: color ?? existing.color,
       icon: icon ?? existing.icon,
+      type: type ?? existing.type,
     },
   });
 
@@ -109,11 +111,23 @@ export const deleteCategoryService = async (userId: string, categoryId: string) 
 };
 
 /** Garante que a categoria pertence ao usuário ou é uma categoria padrão. */
-export const assertAccessibleCategory = async (userId: string, categoryId: string) => {
+export const assertAccessibleCategory = async (
+  userId: string,
+  categoryId: string,
+  expectedType?: 'INCOME' | 'EXPENSE',
+) => {
   const category = await prisma.category.findFirst({
     where: { id: categoryId, OR: [{ userId }, { userId: null, isDefault: true }] },
   });
   if (!category) throw new AppError('Categoria não encontrada', 404);
+  if (expectedType && category.type !== 'BOTH' && category.type !== expectedType) {
+    throw new AppError(
+      expectedType === 'INCOME'
+        ? 'Categoria selecionada não é de receita'
+        : 'Categoria selecionada não é de despesa',
+      400,
+    );
+  }
   return category;
 };
 
