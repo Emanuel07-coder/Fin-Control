@@ -7,9 +7,11 @@ import {
   useDeleteTransaction 
 } from '../hooks/useTransactions';
 import { useCategories } from '../hooks/useCategories';
+import { useAccounts } from '../hooks/useAccounts';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { Alert } from '../components/ui/alert';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { 
@@ -54,6 +56,7 @@ const TransactionForm: React.FC<{
 }> = ({ initialData, onSubmit, onCancel, isLoading }) => {
   const [type, setType] = useState<TransactionType>(initialData?.type || 'EXPENSE');
   const { data: categories } = useCategories();
+  const { data: accounts } = useAccounts();
 
   const formattedInitialDate = initialData?.date 
     ? new Date(initialData.date).toISOString().split('T')[0]
@@ -70,6 +73,7 @@ const TransactionForm: React.FC<{
       description: initialData?.description || '',
       date: formattedInitialDate,
       recurrence: initialData?.recurrence || 'NONE',
+      accountId: initialData?.accountId || '',
     },
   });
   
@@ -81,6 +85,7 @@ const TransactionForm: React.FC<{
       ...data,
       type,
       amount: centavos,
+      accountId: data.accountId ? data.accountId : null,
     });
   };
   
@@ -122,7 +127,7 @@ const TransactionForm: React.FC<{
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
         >
           <option value="">Selecione...</option>
-          {categories?.map((cat) => (
+          {categories?.filter((cat) => !cat.type || cat.type === 'BOTH' || cat.type === type).map((cat) => (
             <option key={cat.id} value={cat.id}>
               {cat.name}
             </option>
@@ -133,6 +138,22 @@ const TransactionForm: React.FC<{
         )}
       </div>
       
+      {/* Conta */}
+      <div>
+        <label className="block text-sm text-paper-dark/60 mb-2">Conta (opcional)</label>
+        <select
+          {...register('accountId')}
+          className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
+        >
+          <option value="">Sem conta</option>
+          {accounts?.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Valor */}
       <div>
         <label className="block text-sm text-paper-dark/60 mb-2">Valor (R$)</label>
@@ -215,6 +236,7 @@ const Transactions: React.FC = () => {
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [isExporting, setIsExporting] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   
   const { data, isLoading, error } = useTransactions(
     { page, limit: 20, type: filter === 'ALL' ? undefined : filter }
@@ -246,13 +268,15 @@ const Transactions: React.FC = () => {
     }
   };
   
-  const handleDelete = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir esta transação?')) {
-      try {
-        await deleteMutation.mutateAsync(id);
-      } catch (err) {
-        console.error('Erro ao excluir:', err);
-      }
+  const handleDelete = (id: string) => setPendingDeleteId(id);
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    try {
+      await deleteMutation.mutateAsync(pendingDeleteId);
+      setPendingDeleteId(null);
+    } catch (err) {
+      console.error('Erro ao excluir:', err);
     }
   };
 
@@ -486,6 +510,15 @@ const Transactions: React.FC = () => {
           isLoading={createMutation.isPending || updateMutation.isPending}
         />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={pendingDeleteId !== null}
+        title="Excluir esta transação"
+        message="Tem certeza que deseja excluir esta transação? Esta ação não pode ser desfeita."
+        isLoading={deleteMutation.isPending}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 };

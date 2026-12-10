@@ -3,6 +3,7 @@ import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory 
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { Alert } from '../components/ui/alert';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { 
@@ -11,7 +12,7 @@ import {
   MoreHorizontal, CreditCard, Coffee, Heart, Gift, Zap, Wallet, LucideIcon 
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { CategoryFormData, Category } from '../types';
+import { CategoryFormData, Category, CategoryType } from '../types';
 import { useForm } from 'react-hook-form';
 
 // Cores disponíveis
@@ -70,12 +71,14 @@ const CategoryForm: React.FC<{
   });
   const [selectedColor, setSelectedColor] = useState(initialData?.color || COLORS[0]);
   const [selectedIcon, setSelectedIcon] = useState(initialData?.icon || ICONS[0]);
+  const [selectedType, setSelectedType] = useState<CategoryType>(initialData?.type || 'EXPENSE');
   
   const handleFormSubmit = (data: CategoryFormData) => {
     onSubmit({
       ...data,
       color: selectedColor,
       icon: selectedIcon,
+      type: selectedType,
     });
   };
   
@@ -90,6 +93,20 @@ const CategoryForm: React.FC<{
         />
       </div>
       
+      {/* Tipo */}
+      <div>
+        <label className="block text-sm text-paper-dark/60 mb-2">Tipo</label>
+        <select
+          value={selectedType}
+          onChange={(e) => setSelectedType(e.target.value as CategoryType)}
+          className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
+        >
+          <option value="EXPENSE">Despesa</option>
+          <option value="INCOME">Receita</option>
+          <option value="BOTH">Receita e despesa</option>
+        </select>
+      </div>
+
       {/* Cor */}
       <div>
         <label className="block text-sm text-paper-dark/60 mb-2">Cor</label>
@@ -161,6 +178,7 @@ const CategoryForm: React.FC<{
 const Categories: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   
   const { data: categories, isLoading, error } = useCategories();
   const createMutation = useCreateCategory();
@@ -187,17 +205,21 @@ const Categories: React.FC = () => {
     }
   };
   
-  const handleDelete = async (id: string, isDefault: boolean) => {
+  const handleDelete = (id: string, isDefault: boolean) => {
     if (isDefault) {
       alert('Categorias padrão não podem ser excluídas');
       return;
     }
-    if (confirm('Tem certeza que deseja excluir esta categoria?')) {
-      try {
-        await deleteMutation.mutateAsync(id);
-      } catch (err) {
-        console.error('Erro ao excluir:', err);
-      }
+    setPendingDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    try {
+      await deleteMutation.mutateAsync(pendingDeleteId);
+      setPendingDeleteId(null);
+    } catch (err) {
+      console.error('Erro ao excluir:', err);
     }
   };
   
@@ -353,6 +375,15 @@ const Categories: React.FC = () => {
           isLoading={createMutation.isPending || updateMutation.isPending}
         />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={pendingDeleteId !== null}
+        title="Excluir esta categoria"
+        message="Tem certeza que deseja excluir esta categoria? Esta ação não pode ser desfeita."
+        isLoading={deleteMutation.isPending}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 };
