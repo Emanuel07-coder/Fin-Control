@@ -71,6 +71,37 @@ const QUICK_FILTERS: Array<{
 const toISODate = (date: Date): string =>
   date.toISOString().split('T')[0];
 
+interface PieLabelProps {
+  x?: number;
+  y?: number;
+  cx?: number;
+  percent?: number;
+  fill?: string;
+}
+
+// Rótulo externo em percentual: curto o bastante para não sair do card,
+// ao contrário do valor completo em reais. O valor exato fica no tooltip.
+const renderPercentLabel = ({ x, y, cx, percent, fill }: PieLabelProps) => {
+  if (x === undefined || y === undefined || !percent || percent < 0.03) {
+    return null;
+  }
+  return (
+    <text
+      x={x}
+      y={y}
+      fill={fill}
+      fontSize={12}
+      textAnchor={cx !== undefined && x > cx ? 'start' : 'end'}
+      dominantBaseline="central"
+    >
+      {`${(percent * 100).toLocaleString('pt-BR', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })}%`}
+    </text>
+  );
+};
+
 // Tooltip customizado: exibe o valor formatado (ex: 150000 -> "R$ 1.500,00")
 // em vez do valor bruto em centavos (Bug 4).
 const CurrencyTooltip = ({
@@ -154,7 +185,7 @@ export function DashboardCharts({
         </div>
       ) : (
         <ResponsiveContainer width="100%" height={300}>
-          <PieChart>
+          <PieChart margin={{ top: 16, right: 36, bottom: 0, left: 36 }}>
             <Tooltip content={CurrencyTooltip} />
             <Legend />
             <Pie
@@ -163,10 +194,11 @@ export function DashboardCharts({
               nameKey="name"
               cx="50%"
               cy="50%"
-              innerRadius={60}
-              outerRadius={90}
+              innerRadius={52}
+              outerRadius={80}
               fill="#8884d8"
-              label={({ value }: { value: number }) => formatCurrency(value)}
+              label={renderPercentLabel}
+              labelLine={false}
             >
               {chartData.map((entry, index) => (
                 <Cell key={`cell-${index}`} fill={entry.color} />
