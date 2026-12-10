@@ -18,6 +18,7 @@ model User {
   createdAt     DateTime @default(now())
 
   categories    Category[]
+  accounts      Account[]
   transactions  Transaction[]
   budgets       Budget[]
   refreshTokens RefreshToken[]
@@ -32,6 +33,7 @@ model Category {
   color     String   // hex color e.g. "#3B82F6"
   icon      String   // lucide-react icon name e.g. "credit-card"
   isDefault Boolean  @default(false)
+  type      CategoryType @default(EXPENSE)
 
   user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
@@ -53,16 +55,36 @@ model Transaction {
   recurrence  RecurrenceType @default(NONE)
   recurrenceGroupId String?
   recurrenceIndex   Int?
+  accountId         String?
+  transferGroupId   String?
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  account  Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([categoryId])
   @@index([date])
   @@index([userId, date])
   @@index([recurrenceGroupId])
+  @@index([accountId])
+  @@index([transferGroupId])
   @@map("transactions")
+}
+
+model Account {
+  id             String   @id @default(cuid())
+  userId         String
+  name           String
+  initialBalance Int      @default(0) // em centavos, pode ser negativo
+  createdAt      DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("accounts")
 }
 
 model Budget {
@@ -91,6 +113,12 @@ model RefreshToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+  BOTH
 }
 
 enum TransactionType {

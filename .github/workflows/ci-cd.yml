@@ -12,8 +12,8 @@ env:
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: postgres
   POSTGRES_DB: fincontrol_test
-  DATABASE_URL: postgresql://postgres:***@localhost:5432/fincontrol_test?schema=public
-  DIRECT_URL: postgresql://postgres:***@localhost:5432/fincontrol_test?schema=public
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fincontrol_test?schema=public
+  DIRECT_URL: postgresql://postgres:postgres@localhost:5432/fincontrol_test?schema=public
   FRONTEND_URLS: http://localhost:5173
   JWT_SECRET: test_jwt_secret_key_min_32_chars_long_for_testing_only
   JWT_REFRESH_SECRET: test_jwt_refresh_secret_key_min_32_chars_long_for_testing_only
@@ -34,6 +34,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
       - name: Install backend deps
         working-directory: ./backend
@@ -74,12 +77,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: ${{ env.POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
-          POSTGRES_DB: ${{ env.POSTGRES_DB }}
-        ports: 5432:5432
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fincontrol_test
+        ports:
+          - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U ${{ env.POSTGRES_USER }} -d ${{ env.POSTGRES_DB }}"
+          --health-cmd="pg_isready -U postgres -d fincontrol_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -92,6 +96,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
 
       - name: Install backend deps
         working-directory: ./backend
@@ -116,12 +122,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: ${{ env.POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
-          POSTGRES_DB: ${{ env.POSTGRES_DB }}
-        ports: 5432:5432
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fincontrol_test
+        ports:
+          - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U ${{ env.POSTGRES_USER }} -d ${{ env.POSTGRES_DB }}"
+          --health-cmd="pg_isready -U postgres -d fincontrol_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -134,6 +141,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+          cache-dependency-path: |
+            frontend/package-lock.json
 
       - name: Install frontend deps
         working-directory: ./frontend
@@ -185,6 +194,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
       - name: Install backend deps
         working-directory: ./backend
@@ -226,11 +238,14 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Deploy to Render
-        uses: render-deploy-action@v1
-        with:
-          service-id: ${{ secrets.RENDER_BACKEND_SERVICE_ID }}
-          api-key: ${{ secrets.RENDER_API_KEY }}
-          wait-for-deploy: true
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_BACKEND_SERVICE_ID }}
+        run: |
+          curl -sf -X POST "https://api.render.com/v1/services/${RENDER_SERVICE_ID}/deploys" \
+            -H "Authorization: Bearer ${RENDER_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"clearCache":"do_not_clear"}'
 
   deploy-frontend:
     name: Deploy Frontend (Vercel)

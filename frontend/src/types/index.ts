@@ -13,6 +13,8 @@ export interface User {
 }
 
 // Category
+export type CategoryType = 'INCOME' | 'EXPENSE' | 'BOTH';
+
 export interface Category {
   id: string;
   userId: string | null;
@@ -20,6 +22,7 @@ export interface Category {
   color: string;
   icon: string;
   isDefault: boolean;
+  type: CategoryType;
 }
 
 // Transaction
@@ -35,7 +38,20 @@ export interface Transaction {
   description: string | null;
   date: string; // ISO 8601
   recurrence: RecurrenceType;
+  accountId?: string | null;
+  transferGroupId?: string | null;
   category?: Category;
+  account?: Account | null;
+}
+
+// Account
+export interface Account {
+  id: string;
+  userId: string;
+  name: string;
+  initialBalance: number; // centavos
+  balance: number; // centavos (inicial + receitas - despesas)
+  createdAt: string;
 }
 
 // Budget
@@ -116,12 +132,27 @@ export interface TransactionFormData {
   description?: string;
   date: string;
   recurrence: RecurrenceType;
+  accountId?: string | null;
 }
 
 export interface CategoryFormData {
   name: string;
   color: string;
   icon: string;
+  type: CategoryType;
+}
+
+export interface AccountFormData {
+  name: string;
+  initialBalance: number; // centavos
+}
+
+export interface TransferFormData {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: number; // centavos
+  date: string;
+  description?: string;
 }
 
 export interface BudgetFormData {

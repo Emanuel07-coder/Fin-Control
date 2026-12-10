@@ -118,6 +118,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Swagger docs
+if (process.env.NODE_ENV !== 'test') {
+  const port = Number(process.env.PORT) || 3001;
+  swaggerDocs(app, port);
+}
+
 // Rotas
 app.use("/api", routes);
 
@@ -128,11 +134,5 @@ app.use((req, res) => {
 
 // Error handler
 app.use(errorHandler);
-
-// Swagger docs
-if (process.env.NODE_ENV !== 'test') {
-  const port = Number(process.env.PORT) || 3001;
-  swaggerDocs(app, port);
-}
 
 export default app;

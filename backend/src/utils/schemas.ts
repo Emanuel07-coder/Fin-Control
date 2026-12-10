@@ -34,6 +34,7 @@ export const categorySchema = z.object({
   name: z.string().trim().min(2, 'Nome da categoria deve ter pelo menos 2 caracteres').max(60),
   color: z.string().regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/, 'Cor deve estar em formato HEX'),
   icon: z.string().trim().min(1, 'Ícone requerido').max(50),
+  type: z.enum(['INCOME', 'EXPENSE', 'BOTH']).default('EXPENSE'),
 });
 
 export const categoryUpdateSchema = categorySchema.partial();
@@ -45,9 +46,38 @@ export const transactionSchema = z.object({
   description: z.string().max(255).optional(),
   date: z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Data inválida'),
   recurrence: z.enum(['NONE', 'DAILY', 'WEEKLY', 'MONTHLY']).default('NONE'),
+  accountId: z.string().min(1).nullable().optional(),
+});
+
+export const accountSchema = z.object({
+  name: z.string().trim().min(1, 'Nome da conta é obrigatório').max(60),
+  initialBalance: z.number().int().min(-2_147_483_647).max(2_147_483_647).default(0),
+});
+
+export const accountUpdateSchema = accountSchema.partial();
+
+export const transferSchema = z.object({
+  fromAccountId: z.string().min(1),
+  toAccountId: z.string().min(1),
+  amount: z.number().int().positive('Valor deve ser inteiro positivo em centavos').max(2_147_483_647),
+  date: z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Data inválida'),
+  description: z.string().max(255).optional(),
+}).refine((v) => v.fromAccountId !== v.toAccountId, {
+  message: 'Conta de origem e destino devem ser diferentes',
 });
 
 export const transactionUpdateSchema = transactionSchema.partial();
+
+export const transactionBatchSchema = z.object({
+  accountId: z.string().min(1).nullable().optional(),
+  transactions: z.array(z.object({
+    categoryId: z.string().min(1),
+    type: z.enum(['INCOME', 'EXPENSE']),
+    amount: z.number().int().positive().max(2_147_483_647),
+    description: z.string().max(255).optional(),
+    date: z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Data inválida'),
+  })).min(1).max(200),
+});
 
 export const budgetSchema = z.object({
   categoryId: z.string().min(1),
@@ -102,6 +132,10 @@ export type TransactionInput = z.infer<typeof transactionSchema>;
 export type TransactionUpdateInput = z.infer<typeof transactionUpdateSchema>;
 export type BudgetInput = z.infer<typeof budgetSchema>;
 export type BudgetUpdateInput = z.infer<typeof budgetUpdateSchema>;
+export type AccountInput = z.infer<typeof accountSchema>;
+export type AccountUpdateInput = z.infer<typeof accountUpdateSchema>;
+export type TransferInput = z.infer<typeof transferSchema>;
+export type TransactionBatchInput = z.infer<typeof transactionBatchSchema>;
 
 // Schema para filtros de exportação (igual transactionFilters)
 export const exportFiltersSchema = transactionFiltersSchema;

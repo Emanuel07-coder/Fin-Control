@@ -6,6 +6,7 @@ import {
   updateTransactionService,
   deleteTransactionService,
   getTransactionService,
+  createTransactionsBatchService,
   transactionFiltersSchema,
 } from '../services/transaction.service';
 import { AppError } from '../utils/AppError';
@@ -14,6 +15,7 @@ import {
   TransactionUpdateInput,
   transactionSchema,
   transactionUpdateSchema,
+  transactionBatchSchema,
 } from '../utils/schemas';
 import { ZodError } from 'zod';
 
@@ -98,4 +100,16 @@ export const getTransaction = async (req: AuthRequest, res: Response): Promise<v
   if (!userId) throw new AppError('Usuário não autenticado', 401);
   const result = await getTransactionService(userId, String(req.params.id));
   res.json({ message: 'Transação carregada', data: result.transaction });
+};
+
+
+export const createTransactionsBatch = async (req: AuthRequest, res: Response): Promise<void> => {
+  const userId = req.user?.userId;
+  if (!userId) throw new AppError('Usuário não autenticado', 401);
+  const validated = transactionBatchSchema.parse(req.body);
+  const result = await createTransactionsBatchService(userId, validated);
+  res.status(result.statusCode).json({
+    message: 'Importação concluída',
+    data: { created: result.created, skipped: result.skipped },
+  });
 };

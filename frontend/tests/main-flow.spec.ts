@@ -13,7 +13,13 @@ test.describe('FinControl - Fluxo Crítico de Autenticação e Conta', () => {
     await test.step('Acessar página de registro', async () => {
       await page.goto('/register');
       await expect(page).toHaveURL('/register');
-      await expect(page.locator('h1')).toContainText('Junte-se a nós');
+      await expect(page.getByRole('heading', { name: 'Junte-se a nós' })).toBeVisible();
+      // O banner de cookies é fixo no rodapé e pode interceptar cliques
+      // nos botões mais abaixo da página; dispensar antes do fluxo.
+      const essentialOnly = page.getByRole('button', { name: 'Só essenciais' });
+      if (await essentialOnly.isVisible().catch(() => false)) {
+        await essentialOnly.click();
+      }
     });
 
     // 2) Preencher formulário de registro (incluindo checkbox LGPD)
@@ -26,28 +32,30 @@ test.describe('FinControl - Fluxo Crítico de Autenticação e Conta', () => {
     });
 
     // 3) Validar redirecionamento para o dashboard após registro
+    // (a página tem mais de um <h1> — sidebar + conteúdo — então o
+    // seletor precisa ser pelo nome acessível, não só pela tag)
     await test.step('Validar redirecionamento para dashboard após registro', async () => {
       await expect(page).toHaveURL('/dashboard');
-      await expect(page.locator('h1')).toContainText('Dashboard');
+      await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
     });
 
     // 4) Acessar página de configurações
     await test.step('Acessar página de configurações', async () => {
-      await page.click('a:has-text("Configurações")');
+      await page.getByRole('link', { name: 'Configurações' }).click();
       await expect(page).toHaveURL('/settings');
-      await expect(page.locator('h1')).toContainText('Configurações da Conta');
+      await expect(page.getByRole('heading', { name: 'Configurações da Conta' })).toBeVisible();
     });
 
     // 5) Clicar em "Excluir Conta" para abrir modal
     await test.step('Abrir modal de exclusão de conta', async () => {
-      await page.click('button:has-text("Excluir Conta")');
-      await expect(page.locator('text=Excluir Minha Conta')).toBeVisible();
-      await expect(page.locator('text=Atenção: Ação Irreversível')).toBeVisible();
+      await page.getByRole('button', { name: 'Excluir Conta', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Excluir Minha Conta' })).toBeVisible();
+      await expect(page.getByText('Atenção: Ação Irreversível')).toBeVisible();
     });
 
     // 6) Confirmar exclusão no modal
     await test.step('Confirmar exclusão de conta no modal', async () => {
-      await page.click('button:has-text("Excluir Minha Conta")');
+      await page.getByRole('button', { name: 'Excluir Minha Conta', exact: true }).click();
       await expect(page).toHaveURL('/login');
     });
   });

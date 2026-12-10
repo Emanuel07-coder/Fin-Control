@@ -25,9 +25,9 @@ export const createCategory = async (req: AuthRequest, res: Response): Promise<v
     throw new AppError('Usuário não autenticado', 401);
   }
 
-  const { name, color, icon } = req.body;
+  const { name, color, icon, type } = req.body;
 
-  const result = await createCategoryService(userId, { name, color, icon });
+  const result = await createCategoryService(userId, { name, color, icon, type });
   res.status(result.statusCode || 201).json({
     message: 'Categoria criada com sucesso',
     data: result.category,
@@ -41,9 +41,9 @@ export const updateCategory = async (req: AuthRequest, res: Response): Promise<v
   }
 
   const categoryId = String(req.params.id);
-  const { name, color, icon } = req.body;
+  const { name, color, icon, type } = req.body;
 
-  const result = await updateCategoryService(userId, categoryId, { name, color, icon });
+  const result = await updateCategoryService(userId, categoryId, { name, color, icon, type });
   res.status(200).json({
     message: 'Categoria atualizada com sucesso',
     data: result.category,

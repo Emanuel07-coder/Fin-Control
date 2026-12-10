@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
+import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { Alert, BudgetAlertBadge } from '../components/ui/alert';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { Plus, Trash2, Edit, Wallet } from 'lucide-react';
@@ -130,6 +131,7 @@ const Budgets: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
   const [page, setPage] = useState(1);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   
   const { data, isLoading, error } = useBudgets(page, 20);
   const budgets = data?.budgets;
@@ -157,13 +159,15 @@ const Budgets: React.FC = () => {
     }
   };
   
-  const handleDelete = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este orçamento?')) {
-      try {
-        await deleteMutation.mutateAsync(id);
-      } catch (err) {
-        console.error('Erro ao excluir:', err);
-      }
+  const handleDelete = (id: string) => setPendingDeleteId(id);
+
+  const confirmDelete = async () => {
+    if (!pendingDeleteId) return;
+    try {
+      await deleteMutation.mutateAsync(pendingDeleteId);
+      setPendingDeleteId(null);
+    } catch (err) {
+      console.error('Erro ao excluir:', err);
     }
   };
 
@@ -399,6 +403,15 @@ const Budgets: React.FC = () => {
           isLoading={upsertMutation.isPending}
         />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={pendingDeleteId !== null}
+        title="Excluir este orçamento"
+        message="Tem certeza que deseja excluir este orçamento? Esta ação não pode ser desfeita."
+        isLoading={deleteMutation.isPending}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 };

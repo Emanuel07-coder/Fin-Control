@@ -18,7 +18,7 @@ export async function getChartsData(
   }
   const grouped = await prisma.transaction.groupBy({
     by: ['type', 'categoryId'],
-    where: { userId, date: { gte: start, lte: end } },
+    where: { userId, transferGroupId: null, date: { gte: start, lte: end } },
     _sum: { amount: true },
   });
   const categories = await prisma.category.findMany({
