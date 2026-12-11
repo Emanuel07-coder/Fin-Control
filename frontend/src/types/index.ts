@@ -8,7 +8,7 @@ export interface User {
   name: string;
   email: string;
   currency: string;
-  darkMode: boolean;
+  mfaEnabled?: boolean;
   emailVerifiedAt?: string | null;
   createdAt: string;
 }
@@ -169,7 +169,6 @@ export interface BudgetFormData {
 export interface UserFormData {
   name?: string;
   currency?: 'BRL' | 'USD' | 'EUR';
-  darkMode?: boolean;
 }
 
 export interface ChangePasswordFormData {
