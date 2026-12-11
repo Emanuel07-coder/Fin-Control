@@ -15,6 +15,7 @@ model User {
   passwordHash  String
   currency      String   @default("BRL")
   darkMode      Boolean  @default(false)
+  emailVerifiedAt DateTime?
   createdAt     DateTime @default(now())
 
   categories    Category[]
@@ -22,6 +23,7 @@ model User {
   transactions  Transaction[]
   budgets       Budget[]
   refreshTokens RefreshToken[]
+  authTokens    AuthToken[]
 
   @@map("users")
 }
@@ -133,3 +135,24 @@ enum RecurrenceType {
   MONTHLY
 }
 
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  tokenHash String        @unique // SHA-256 do token (nunca o token puro)
+  type      AuthTokenType
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([expiresAt])
+  @@map("auth_tokens")
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}

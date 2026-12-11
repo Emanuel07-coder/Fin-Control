@@ -47,7 +47,7 @@ export const refreshSession = (): Promise<string> => {
   return refreshPromise;
 };
 
-const AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+const AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email'];
 api.interceptors.response.use(
   (response: AxiosResponse) => response,
   async (error: AxiosError) => {

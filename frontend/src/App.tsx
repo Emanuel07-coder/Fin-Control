@@ -4,6 +4,9 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { useThemeStore } from './store/themeStore';
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Transactions = lazy(() => import('./pages/Transactions'));
 const Categories = lazy(() => import('./pages/Categories'));
@@ -14,7 +17,8 @@ const Settings = lazy(() => import('./pages/Settings'));
 const TermsOfUse = lazy(() => import('./pages/TermsOfUse'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 import CookieBanner from './components/CookieBanner';
-import { Loader2, LayoutDashboard, Receipt, Tag, Wallet, Menu, X, LogOut, Settings as SettingsIcon } from 'lucide-react';
+import api from './services/api';
+import { Loader2, LayoutDashboard, Receipt, Tag, Wallet, Menu, X, LogOut, Mail, Settings as SettingsIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // ============================================
@@ -47,6 +51,20 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currency } = useThemeStore();
   const location = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
+
+  const resendVerification = async () => {
+    setSendingVerification(true);
+    try {
+      await api.post('/auth/resend-verification', {});
+      setVerificationSent(true);
+    } catch {
+      // Mantém o banner; o usuário pode tentar de novo.
+    } finally {
+      setSendingVerification(false);
+    }
+  };
 
   const navItems = [
     { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -161,6 +179,25 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       <main className="flex-1 min-w-0 min-h-0 overflow-y-auto flex flex-col">
         {/* Wrapper do conteúdo (Outlet + Footer) */}
         <div className="flex-1 w-full max-w-7xl mx-auto p-4 md:p-6 lg:p-8">
+          {user && !user.emailVerifiedAt && (
+            <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-lg border border-gold-accent/30 bg-gold-accent/10 text-sm text-paper-dark">
+              <span className="flex items-center gap-2 flex-1">
+                <Mail className="w-4 h-4 text-gold-accent shrink-0" aria-hidden="true" />
+                {verificationSent
+                  ? 'E-mail de verificação reenviado. Confira sua caixa de entrada.'
+                  : 'Seu e-mail ainda não foi verificado.'}
+              </span>
+              {!verificationSent && (
+                <button
+                  onClick={resendVerification}
+                  disabled={sendingVerification}
+                  className="shrink-0 text-gold-accent hover:text-gold-light font-medium disabled:opacity-60"
+                >
+                  {sendingVerification ? 'Enviando...' : 'Reenviar e-mail de verificação'}
+                </button>
+              )}
+            </div>
+          )}
           {children}
         </div>
 
@@ -196,6 +233,9 @@ const AppContent: React.FC = () => {
       <Route path="/" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/terms" element={<TermsOfUse />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />
       <Route path="/dashboard" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />

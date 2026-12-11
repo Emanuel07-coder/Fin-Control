@@ -155,6 +155,12 @@ const Login: React.FC = () => {
               )}
             </motion.div>
 
+            <div className="text-right">
+              <Link to="/forgot-password" className="text-sm text-gold-accent hover:text-gold-light transition-colors font-medium">
+                Esqueci minha senha
+              </Link>
+            </div>
+
             {/* Submit Button */}
             <motion.div variants={itemVariants} className="pt-4">
               <Button

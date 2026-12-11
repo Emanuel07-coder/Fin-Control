@@ -10,6 +10,10 @@ import {
   updateProfileService,
   changePasswordService,
   deleteAccountService,
+  forgotPasswordService,
+  resetPasswordService,
+  verifyEmailService,
+  resendVerificationService,
 } from '../services/auth.service';
 
 export const register = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -54,5 +58,24 @@ export const changePassword = async (req: AuthRequest, res: Response): Promise<v
 
 export const deleteAccount = async (req: AuthRequest, res: Response): Promise<void> => {
   const result = await deleteAccountService(req, res);
+  res.status(200).json(result);
+};
+export const forgotPassword = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await forgotPasswordService(req, res);
+  res.status(200).json(result);
+};
+
+export const resetPassword = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await resetPasswordService(req, res);
+  res.status(200).json(result);
+};
+
+export const verifyEmail = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await verifyEmailService(req, res);
+  res.status(200).json(result);
+};
+
+export const resendVerification = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await resendVerificationService(req, res);
   res.status(200).json(result);
 };

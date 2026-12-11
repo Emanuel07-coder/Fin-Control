@@ -15,7 +15,15 @@ import {
   refreshSchema,
   profileSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  verifyEmailSchema,
+  ForgotPasswordInput,
+  ResetPasswordInput,
+  VerifyEmailInput,
 } from '../utils/schemas';
+import { generateAuthToken, hashAuthToken, AUTH_TOKEN_TTL_MS, AuthTokenType } from '../utils/authToken';
+import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
 import {
   generateCsrfToken,
   setAuthCookies,
@@ -60,7 +68,7 @@ export const registerService = async (req: AuthRequest, res: Response) => {
   const user = await prisma.$transaction(async (tx) => {
     const u = await tx.user.create({
       data: { name, email, passwordHash, currency },
-      select: { id: true, name: true, email: true, currency: true },
+      select: { id: true, name: true, email: true, currency: true, emailVerifiedAt: true },
     });
     const { accessToken, refreshToken } = generateAuthTokens(u.id);
     await tx.refreshToken.create({
@@ -74,6 +82,14 @@ export const registerService = async (req: AuthRequest, res: Response) => {
   });
 
   setAuthCookies(res, { accessToken: user.accessToken, refreshToken: user.refreshToken, csrfToken });
+
+  // Verificação de e-mail não bloqueia o cadastro: falha de envio só loga.
+  try {
+    const token = await issueAuthToken(user.user.id, 'EMAIL_VERIFICATION');
+    await sendVerificationEmail(user.user.email, user.user.name, token);
+  } catch (error) {
+    console.error('[auth] Falha ao enviar e-mail de verificação:', error);
+  }
 
   return {
     message: 'Usuário criado com sucesso',
@@ -176,7 +192,7 @@ export const getProfileService = async (req: AuthRequest, _res: Response) => {
 
   const user = await prisma.user.findUnique({
     where: { id: req.user.userId },
-    select: { id: true, name: true, email: true, currency: true, darkMode: true, createdAt: true },
+    select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
   });
 
   if (!user) throw new AppError('Usuário não encontrado', 404);
@@ -253,4 +269,79 @@ export const deleteAccountService = async (req: AuthRequest, res: Response) => {
     message:
       'Conta excluída com sucesso. Todos os dados pessoais foram removidos de forma irreversível conforme LGPD.',
   };
+};
+
+/**
+ * Emite um token de uso único (verificação/reset). Invalida os anteriores
+ * não usados do mesmo tipo e guarda só o hash SHA-256 no banco.
+ */
+export const issueAuthToken = async (userId: string, type: AuthTokenType): Promise<string> => {
+  const token = generateAuthToken();
+  await prisma.authToken.updateMany({
+    where: { userId, type, usedAt: null },
+    data: { usedAt: new Date() },
+  });
+  await prisma.authToken.create({
+    data: {
+      userId,
+      type,
+      tokenHash: hashAuthToken(token),
+      expiresAt: new Date(Date.now() + AUTH_TOKEN_TTL_MS[type]),
+    },
+  });
+  return token;
+};
+
+/** Valida e consome um token; retorna o userId ou lança AppError 400. */
+export const consumeAuthToken = async (token: string, type: AuthTokenType): Promise<string> => {
+  const record = await prisma.authToken.findUnique({ where: { tokenHash: hashAuthToken(token) } });
+  if (!record || record.type !== type || record.usedAt || record.expiresAt < new Date()) {
+    throw new AppError('Link inválido ou expirado. Solicite um novo.', 400);
+  }
+  await prisma.authToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+  return record.userId;
+};
+
+export const forgotPasswordService = async (req: AuthRequest, _res: Response) => {
+  const { email } = forgotPasswordSchema.parse(req.body) as ForgotPasswordInput;
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user) {
+    try {
+      const token = await issueAuthToken(user.id, 'PASSWORD_RESET');
+      await sendPasswordResetEmail(user.email, user.name, token);
+    } catch (error) {
+      console.error('[auth] Falha ao enviar e-mail de recuperação:', error);
+    }
+  }
+  // Resposta sempre igual, exista a conta ou não (anti-enumeração).
+  return { message: 'Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha.' };
+};
+
+export const resetPasswordService = async (req: AuthRequest, res: Response) => {
+  const { token, password } = resetPasswordSchema.parse(req.body) as ResetPasswordInput;
+  const userId = await consumeAuthToken(token, 'PASSWORD_RESET');
+  const passwordHash = await hashPassword(password);
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  invalidateUserCache(userId);
+  await revokeUserSessions(userId);
+  clearAuthCookies(res);
+  return { message: 'Senha redefinida com sucesso. Faça login novamente.' };
+};
+
+export const verifyEmailService = async (req: AuthRequest, _res: Response) => {
+  const { token } = verifyEmailSchema.parse(req.body) as VerifyEmailInput;
+  const userId = await consumeAuthToken(token, 'EMAIL_VERIFICATION');
+  await prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
+  invalidateUserCache(userId);
+  return { message: 'E-mail verificado com sucesso.' };
+};
+
+export const resendVerificationService = async (req: AuthRequest, _res: Response) => {
+  if (!req.user) throw new AppError('Usuário não autenticado', 401);
+  const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
+  if (!user) throw new AppError('Usuário não encontrado', 404);
+  if (user.emailVerifiedAt) return { message: 'E-mail já verificado.' };
+  const token = await issueAuthToken(user.id, 'EMAIL_VERIFICATION');
+  await sendVerificationEmail(user.email, user.name, token);
+  return { message: 'E-mail de verificação reenviado.' };
 };
