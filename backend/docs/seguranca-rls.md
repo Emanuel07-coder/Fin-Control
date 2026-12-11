@@ -1,48 +1,78 @@
-# Segurança — Row Level Security (RLS) e exposição via PostgREST
+# Segurança — Row Level Security (RLS) real
 
-## Modelo atual
+## Modelo
 
-- A aplicação (Prisma no Render) conecta como **dona das tabelas**.
-  RLS **sem FORCE** não se aplica ao dono, então a app não é afetada.
-- O isolamento entre usuários é feito na camada de aplicação
-  (`where: { userId }` em todas as consultas), não pelo RLS.
-- O RLS aqui é **defesa em profundidade** contra a API pública do Supabase
-  (PostgREST), que expõe tabelas do schema `public` para os roles
-  `anon`/`authenticated` quando eles têm grants.
+Duas camadas de isolamento entre usuários:
 
-## O que as migrations fazem
+1. **Aplicação**: `where: { userId }` em todas as consultas.
+2. **Banco (RLS)**: policies por usuário em todas as tabelas. Mesmo que
+   uma consulta esqueça o filtro, o banco só devolve/altera linhas do
+   usuário da sessão.
 
-- `20261105*` (antigas): RLS habilitado em `categories`, `transactions`,
-  `budgets`, `refresh_tokens`, com policies permissivas baseadas em
-  `app.current_user_id` (sem o setting, tudo visível) e sem FORCE.
-  Na prática essas policies **não isolam nada** para quem acessa via
-  PostgREST — são decorativas. O que protege é a revogação de grants abaixo.
-- `20261211000003_rls_users_accounts_auth_tokens`:
-  - Habilita RLS em `users`, `accounts` e `auth_tokens` (faltavam),
-    **sem policies** → default-deny para roles não-donos.
-  - Revoga `ALL` de `anon` e `authenticated` em todas as tabelas da app
-    (se os roles existirem; idempotente e seguro em Postgres local).
+A camada 2 só impõe algo quando a aplicação conecta com um role
+**não-dono** das tabelas (`fincontrol_app`, só DML) e com
+`RLS_ENFORCED=true`. Conectando como dono (dev, testes, migrations,
+seed via `DIRECT_URL`), RLS sem FORCE não se aplica — de propósito:
+migrations e seed precisam de acesso total. **Não ligar FORCE.**
 
-## Regras para não quebrar / não reabrir
+## Como o contexto chega ao banco
 
-1. **Não** criar policies permissivas (`USING (true)`) nem conceder grants
-   a `anon`/`authenticated` nas tabelas da app. O frontend não usa
-   PostgREST/Supabase-js para dados — só a API do backend.
-2. **Não** ligar `FORCE ROW LEVEL SECURITY` sem antes implementar o
-   contexto por usuário na app (setting `app.current_user_id` por
-   transação) — com FORCE e sem policies corretas, a própria app é barrada.
-3. Tabela nova criada por migration: habilitar RLS nela na mesma migration
-   e revogar grants de `anon`/`authenticated` (copiar o padrão da
-   migration `20261211000003`).
+- `authenticateToken` define o contexto `user` (id do JWT) para toda a
+  requisição; rotas públicas de auth (login, cadastro, refresh,
+  recuperação/verificação) usam o contexto `auth`.
+- Com `RLS_ENFORCED=true`, cada operação Prisma roda numa transação
+  curta que aplica `app.current_user_id` / `app.auth_mode` com
+  `set_config(..., true)` (escopo de transação, seguro com PgBouncer
+  em modo transaction). Transações interativas usam
+  `withRlsTransaction` — nunca `prisma.$transaction` direto.
+- Sem contexto e sem `auth`, as policies negam tudo (default-deny).
+
+## Policies (migration 20261211000004)
+
+- `categories`, `transactions`, `budgets`, `accounts`: só linhas do
+  próprio usuário; categorias padrão (`userId` NULL, `isDefault`) são
+  legíveis por usuário autenticado, mas o `WITH CHECK` impede criar ou
+  alterar categoria padrão pela app.
+- `users`, `refresh_tokens`, `auth_tokens`: a própria linha, ou modo
+  `auth` (login/cadastro/refresh/recuperação acontecem sem sessão).
+  O modo `auth` **não** libera tabelas de dados.
+- `anon`/`authenticated` (PostgREST) seguem sem grants: default-deny.
+
+## Ativação em produção (manual, com rollback)
+
+1. No SQL Editor do Supabase, criar o role restrito com senha forte
+   (a senha não passa por chat nem pelo repositório):
+
+   ```sql
+   CREATE ROLE fincontrol_app LOGIN PASSWORD '<senha-forte>';
+   GRANT USAGE ON SCHEMA public TO fincontrol_app;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+     public.users, public.categories, public.transactions,
+     public.accounts, public.budgets, public.refresh_tokens,
+     public.auth_tokens TO fincontrol_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fincontrol_app;
+   ```
+
+2. No Render, trocar só o usuário/senha da `DATABASE_URL` para
+   `fincontrol_app.<ref-do-projeto>` (pooler, porta 6543,
+   `?pgbouncer=true`) e adicionar `RLS_ENFORCED=true`.
+   A `DIRECT_URL` **não** muda: migrations continuam como dono.
+3. Deploy e testar login, dashboard, transações, gráficos e logout.
+
+**Rollback**: voltar a `DATABASE_URL` antiga e remover
+`RLS_ENFORCED`. As policies ficam dormentes para o dono.
+
+## Regras para não quebrar
+
+1. Tabela nova: habilitar RLS e criar policy na mesma migration, e
+   conceder DML ao `fincontrol_app` (o default privilege acima cobre
+   tabelas futuras criadas pelo dono, mas confira).
+2. Rota pública nova que precise do banco: avaliar se cabe no modo
+   `auth` (só tabelas de autenticação) — nunca liberar tabela de dados
+   sem usuário.
+3. Não criar policies permissivas (`USING (true)`) nem grants para
+   `anon`/`authenticated`.
 4. Conferência periódica no Supabase: **Database → Tables** mostra o
-   status de RLS por tabela; o advisor de segurança do Supabase também
-   aponta tabela pública sem RLS.
-
-## Resíduo conhecido
-
-As policies antigas permissivas continuam existindo nas 4 tabelas
-originais. Com os grants revogados elas não são exploráveis via
-PostgREST, mas se um dia os grants forem reabertos por engano, elas
-não protegerão. Limpeza futura sugerida (migration própria, com teste):
-remover essas policies, deixando default-deny em tudo, já que a app
-(dona) não depende delas.
+   status de RLS por tabela; o advisor de segurança aponta tabela
+   pública sem RLS.
