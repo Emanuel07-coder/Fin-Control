@@ -113,10 +113,12 @@ export const getDashboard = async (req: AuthRequest, res: Response): Promise<voi
         },
       }),
 
-      // 2) Transações recentes (últimas 5) do período
+      // 2) Transações recentes (últimas 5) do período, sem as pernas de
+      //    transferência entre contas (não são receita nem despesa).
       prisma.transaction.findMany({
         where: {
           userId: req.user!.userId,
+          transferGroupId: null,
           date: {
             gte: start,
             lte: end,
