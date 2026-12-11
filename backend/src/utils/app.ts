@@ -6,8 +6,13 @@ import routes from "../routes";
 import { errorHandler } from "../middleware/error";
 import { swaggerDocs } from "./swagger";
 import { csrfProtection } from "../middleware/csrf";
+import { requestObservability } from "../middleware/observability";
+import prisma from "../config/database";
 
 const app = express();
+
+// Request-id + log estruturado (antes de tudo, para cobrir também erros)
+app.use(requestObservability);
 
 // ===========================================================================
 // CONFIGURAÇÃO PARA RENDER
@@ -69,7 +74,8 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-CSRF-Token', 'X-Request-Id'],
+  exposedHeaders: ['X-Request-Id'],
   maxAge: 86400,
 }));
 
@@ -113,13 +119,27 @@ app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
 app.use(csrfProtection);
 
-// Health check (antes das rotas autenticadas)
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ 
-    status: 'ok', 
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development'
-  });
+// Health check (antes das rotas autenticadas): testa o banco com SELECT 1
+// e timeout curto. Falha -> 503 sem expor detalhes do erro.
+app.get('/api/health', async (req, res) => {
+  try {
+    await Promise.race([
+      prisma.$queryRaw`SELECT 1`,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('health timeout')), 2000).unref(),
+      ),
+    ]);
+    res.status(200).json({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      environment: process.env.NODE_ENV || 'development',
+    });
+  } catch {
+    res.status(503).json({
+      status: 'error',
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 // Swagger docs

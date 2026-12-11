@@ -1,20 +1,28 @@
 import { z } from 'zod';
+import { normalizeEmail } from './emailAddress';
+
+/** E-mail sempre normalizado (trim + lowercase) antes de validar/buscar. */
+export const emailSchema = z
+  .string()
+  .transform((value) => normalizeEmail(value))
+  .pipe(z.string().email('Email inválido').max(254));
 
 export const registerSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(100),
-  email: z.string().email('Email inválido'),
+  email: emailSchema,
   password: z.string().min(8, 'Senha deve ter pelo menos 8 caracteres').max(72, 'Senha deve ter no máximo 72 caracteres'),
   currency: z.enum(['BRL', 'USD', 'EUR']).default('BRL'),
-  acceptedTerms: z.literal(true, { message: 'É necessário aceitar os Termos de Uso e a Política de Privacidade' }).optional(),
+  acceptedTerms: z.literal(true, { message: 'É necessário aceitar os Termos de Uso e a Política de Privacidade' }),
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Email inválido'),
+  email: emailSchema,
   password: z.string().min(8),
+  totpCode: z.string().trim().regex(/^\d{6}$/, 'Código MFA deve ter 6 dígitos').optional(),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email('Email inválido'),
+  email: emailSchema,
 });
 
 export const resetPasswordSchema = z.object({
@@ -24,6 +32,32 @@ export const resetPasswordSchema = z.object({
 
 export const verifyEmailSchema = z.object({
   token: z.string().min(1, 'Token é obrigatório'),
+});
+
+/** Reautenticação: senha atual no corpo (excluir conta/exportar/MFA). */
+export const currentPasswordSchema = z.object({
+  password: z.string().min(1).max(72).optional(),
+});
+
+export const mfaSetupSchema = currentPasswordSchema;
+
+export const mfaConfirmSchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Código MFA deve ter 6 dígitos'),
+});
+
+export const mfaDisableSchema = z.object({
+  password: z.string().min(1).max(72).optional(),
+  code: z.string().trim().regex(/^\d{6}$/, 'Código MFA deve ter 6 dígitos'),
+});
+
+/** Exportação via POST: senha atual + filtros no corpo (nada sensível na URL). */
+export const exportRequestSchema = z.object({
+  password: z.string().min(1).max(72).optional(),
+  format: z.enum(['csv', 'pdf']).default('csv'),
+  startDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data inicial inválida').optional(),
+  endDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data final inválida').optional(),
+}).refine((v) => !v.startDate || !v.endDate || Date.parse(v.startDate) <= Date.parse(v.endDate), {
+  message: 'Data inicial deve ser anterior à data final',
 });
 
 export const refreshSchema = z.object({
@@ -123,13 +157,6 @@ export const dateRangeSchema = z.object({
   message: 'Data inicial deve ser anterior à data final',
 });
 export const dashboardQuerySchema = dateRangeSchema;
-export const exportQuerySchema = z.object({
-  startDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data inicial inválida').optional(),
-  endDate: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data final inválida').optional(),
-  format: z.enum(['csv', 'pdf']).default('csv'),
-}).refine((v) => !v.startDate || !v.endDate || Date.parse(v.startDate) <= Date.parse(v.endDate), {
-  message: 'Data inicial deve ser anterior à data final',
-});
 
 export type CategoryFilters = z.infer<typeof categoryFiltersSchema>;
 
@@ -138,6 +165,10 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type CurrentPasswordInput = z.infer<typeof currentPasswordSchema>;
+export type MfaConfirmInput = z.infer<typeof mfaConfirmSchema>;
+export type MfaDisableInput = z.infer<typeof mfaDisableSchema>;
+export type ExportRequestInput = z.infer<typeof exportRequestSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 export type LogoutInput = z.infer<typeof logoutSchema>;
 export type ProfileInput = z.infer<typeof profileSchema>;
