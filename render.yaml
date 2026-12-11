@@ -1,0 +1,33 @@
+# Infraestrutura do backend no Render, versionada.
+# O deploy de produção hoje é disparado pelo CI (GitHub Actions); este
+# arquivo documenta/reproduz a configuração do serviço para troca de
+# programador ou de hospedagem. Valores de segredo NUNCA entram aqui:
+# só os nomes das variáveis (sync: false = preencher no painel).
+services:
+  - type: web
+    name: fin-control
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: FRONTEND_URLS
+        sync: false
+      - key: APP_URL
+        value: https://fin-control.me
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
