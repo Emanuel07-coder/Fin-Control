@@ -3,6 +3,7 @@ import { verifyAccessToken } from '../utils/jwt';
 import prisma from '../config/database';
 import { AppError } from '../utils/AppError';
 import { AuthRequest } from '@/types/express';
+import { runWithRlsContext } from '../config/rlsContext';
 
 interface UserCache {
   id: string;
@@ -54,13 +55,18 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
 
     const token = authHeader.substring(7);
     const payload = verifyAccessToken(token);
-    const user = await getCachedUser(payload.userId);
 
-    if (!user) throw new AppError('Usuário não encontrado ou conta desativada', 404);
+    // Contexto de RLS do usuário: vale para a consulta abaixo e para todo
+    // o restante da requisição (next dentro do run).
+    await runWithRlsContext({ mode: 'user', userId: payload.userId }, async () => {
+      const user = await getCachedUser(payload.userId);
 
-    req.user = { userId: user.id, emailVerifiedAt: user.emailVerifiedAt };
+      if (!user) throw new AppError('Usuário não encontrado ou conta desativada', 404);
 
-    next();
+      req.user = { userId: user.id, emailVerifiedAt: user.emailVerifiedAt };
+
+      next();
+    });
   } catch (error) {
     next(error);
   }

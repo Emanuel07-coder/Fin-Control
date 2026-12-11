@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import type { prisma as PrismaLike } from '../config/database';
 import { AppError } from '../utils/AppError';
 
 interface ChartItem { name: string; value: number; color: string }
@@ -8,7 +8,7 @@ interface ChartItem { name: string; value: number; color: string }
  * todas as transações em memória. Valores em centavos.
  */
 export async function getChartsData(
-  prisma: PrismaClient,
+  prisma: typeof PrismaLike,
   userId: string,
   start: Date,
   end: Date,

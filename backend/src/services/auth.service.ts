@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../types/express';
-import prisma from '../config/database';
+import prisma, { withRlsTransaction } from '../config/database';
 import { hashPassword, comparePassword, DUMMY_PASSWORD_HASH } from '../utils/password';
 import { hashRefreshToken } from '../utils/jwt';
 import { AppError } from '../utils/AppError';
@@ -88,7 +88,7 @@ export const registerService = async (req: AuthRequest, res: Response) => {
   const passwordHash = await hashPassword(password);
   const csrfToken = generateCsrfToken();
 
-  const user = await prisma.$transaction(async (tx) => {
+  const user = await withRlsTransaction(async (tx) => {
     const u = await tx.user.create({
       data: { name, email, passwordHash, currency },
       select: { id: true, name: true, email: true, currency: true, emailVerifiedAt: true },
@@ -353,7 +353,7 @@ export const deleteAccountService = async (req: AuthRequest, res: Response) => {
  */
 export const issueAuthToken = async (userId: string, type: AuthTokenType): Promise<string> => {
   const token = generateAuthToken();
-  await prisma.$transaction(async (tx) => {
+  await withRlsTransaction(async (tx) => {
     await tx.authToken.updateMany({
       where: { userId, type, usedAt: null },
       data: { usedAt: new Date() },
@@ -380,13 +380,13 @@ export const issueAuthToken = async (userId: string, type: AuthTokenType): Promi
 export const consumeAuthToken = async (
   token: string,
   type: AuthTokenType,
-  action?: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], userId: string) => Promise<void>,
+  action?: (tx: Parameters<Parameters<typeof withRlsTransaction>[0]>[0], userId: string) => Promise<void>,
 ): Promise<string> => {
   const record = await prisma.authToken.findUnique({ where: { tokenHash: hashAuthToken(token) } });
   if (!record || record.type !== type || record.usedAt || record.expiresAt < new Date()) {
     throw new AppError('Link inválido ou expirado. Solicite um novo.', 400);
   }
-  await prisma.$transaction(async (tx) => {
+  await withRlsTransaction(async (tx) => {
     const consumed = await tx.authToken.updateMany({
       where: { id: record.id, usedAt: null },
       data: { usedAt: new Date() },

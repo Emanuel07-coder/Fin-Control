@@ -44,6 +44,8 @@ vi.mock('../src/config/database', () => {
   };
   return {
     default: mockPrisma,
+    prisma: mockPrisma,
+    withRlsTransaction: vi.fn(async (callback) => callback(mockPrisma)),
   };
 });
 vi.mock('../src/utils/password');
