@@ -7,23 +7,25 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Quiet Luxury Palette
-        'paper': '#F9F9F9',
-        'paper-dark': '#F5F5F5',
-        'charcoal': '#1a1a1a',
-        'charcoal-light': '#2a2a2a',
-        'charcoal-lighter': '#3a3a3a',
-        'rich-black': '#050505',
-        'near-black': '#0f0f0f',
-        // Single Muted Accent: Warm Gold
-        'gold-accent': '#D4AF37',
-        'gold-muted': '#B8962F',
-        'gold-light': '#E5C565',
+        // Quiet Luxury Palette — valores via variáveis CSS (canais RGB em
+        // index.css) para o tema claro redefinir a paleta sob html.light
+        // sem tocar nas classes usadas pelas páginas.
+        'paper': 'rgb(var(--c-paper) / <alpha-value>)',
+        'paper-dark': 'rgb(var(--c-paper-dark) / <alpha-value>)',
+        'charcoal': 'rgb(var(--c-charcoal) / <alpha-value>)',
+        'charcoal-light': 'rgb(var(--c-charcoal-light) / <alpha-value>)',
+        'charcoal-lighter': 'rgb(var(--c-charcoal-lighter) / <alpha-value>)',
+        'rich-black': 'rgb(var(--c-rich-black) / <alpha-value>)',
+        'near-black': 'rgb(var(--c-near-black) / <alpha-value>)',
+        // Single Muted Accent: Warm Gold (escurecido no tema claro p/ contraste)
+        'gold-accent': 'rgb(var(--c-gold-accent) / <alpha-value>)',
+        'gold-muted': 'rgb(var(--c-gold-muted) / <alpha-value>)',
+        'gold-light': 'rgb(var(--c-gold-light) / <alpha-value>)',
         // Utility Colors (muted, not saturated)
-        'emerald-quiet': '#2d5a50',
-        'emerald-text': '#7ba89d',
-        'burgundy-quiet': '#5a2d2d',
-        'burgundy-text': '#a97979',
+        'emerald-quiet': 'rgb(var(--c-emerald-quiet) / <alpha-value>)',
+        'emerald-text': 'rgb(var(--c-emerald-text) / <alpha-value>)',
+        'burgundy-quiet': 'rgb(var(--c-burgundy-quiet) / <alpha-value>)',
+        'burgundy-text': 'rgb(var(--c-burgundy-text) / <alpha-value>)',
       },
       fontFamily: {
         'display': ['Playfair Display', 'serif'],
