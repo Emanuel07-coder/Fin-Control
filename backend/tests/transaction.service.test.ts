@@ -27,6 +27,8 @@ vi.mock('../src/config/database', () => {
             category: { id: 'cat1', name: 'Salary' },
           }),
           createMany: vi.fn().mockResolvedValue({ count: 0 }),
+          update: mPrisma.transaction.update,
+          updateMany: mPrisma.transaction.updateMany,
         },
         $executeRawUnsafe: vi.fn(),
       };

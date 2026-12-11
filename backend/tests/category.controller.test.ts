@@ -10,11 +10,13 @@ const createUniqueTestUser = async (prefix: string) => {
   const testUser = {
     name: `${prefix} User`,
     email: uniqueEmail,
+    acceptedTerms: true,
     password: 'TestPassword123',
   };
 
   const response = await request(app)
     .post(`${BASE_URL}/auth/register`)
+    .set('X-Requested-With', 'XMLHttpRequest')
     .send(testUser);
 
   const accessToken = response.body.data?.tokens?.accessToken || response.body.data?.accessToken;
@@ -23,6 +25,9 @@ const createUniqueTestUser = async (prefix: string) => {
   if (!accessToken) {
     throw new Error(`Falha ao obter token para ${prefix}: ${JSON.stringify(response.body)}`);
   }
+
+  // Escrita de dados exige e-mail verificado: marca direto no banco de teste.
+  await prisma.user.update({ where: { email: uniqueEmail }, data: { emailVerifiedAt: new Date() } });
 
   return { accessToken, userId };
 };

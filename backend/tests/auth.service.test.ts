@@ -71,6 +71,7 @@ vi.mock('../src/utils/schemas', () => {
     forgotPasswordSchema: { parse: vi.fn((input) => input) },
     resetPasswordSchema: { parse: vi.fn((input) => input) },
     verifyEmailSchema: { parse: vi.fn((input) => input) },
+    currentPasswordSchema: { parse: vi.fn((input) => input) },
   };
 });
 vi.mock('node:crypto', () => {
@@ -135,7 +136,7 @@ describe('Auth Service', () => {
 
   describe('registerService', () => {
     it('should register a new user', async () => {
-      const input = { name: 'John', email: 'john@test.com', password: 'Secret123', currency: 'BRL' };
+      const input = { name: 'John', email: 'john@test.com', password: 'Secret123', currency: 'BRL', acceptedTerms: true };
       mockReq.body = input;
 
       mockPrisma.user.findUnique.mockResolvedValue(null);
@@ -242,7 +243,8 @@ describe('Auth Service', () => {
             id: 'user-123',
             name: 'John',
             email: 'john@test.com',
-            currency: 'BRL'
+            currency: 'BRL',
+            mfaEnabled: false
           },
           tokens: { accessToken: 'accessToken' },
           csrfToken: 'csrfToken'
@@ -412,7 +414,7 @@ describe('Auth Service', () => {
 
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'user-123' },
-        select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
+        select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, totpEnabledAt: true, createdAt: true },
       });
       expect(result).toEqual({
         message: 'Perfil carregado',
@@ -423,6 +425,7 @@ describe('Auth Service', () => {
           currency: 'BRL',
           darkMode: false,
           createdAt: expect.any(Date),
+          mfaEnabled: false,
         }
       });
     });
@@ -476,6 +479,7 @@ describe('Auth Service', () => {
           currency: 'BRL',
           darkMode: false,
           createdAt: expect.any(Date),
+          mfaEnabled: false,
         }
       });
     });

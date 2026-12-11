@@ -19,6 +19,13 @@ const mockPrisma = prisma as unknown as {
   transaction: { findMany: ReturnType<typeof vi.fn>; groupBy: ReturnType<typeof vi.fn> };
 };
 
+// Reautenticação da exportação: senha sempre válida nestes testes
+vi.mock('../src/utils/password', () => ({
+  comparePassword: vi.fn(async () => true),
+  hashPassword: vi.fn(async () => 'hash'),
+  DUMMY_PASSWORD_HASH: 'dummy',
+}));
+
 // Mock pdfkit for PDF export
 let pdfkitMockInstance;
 vi.mock('pdfkit', () => {
@@ -58,6 +65,7 @@ describe('User Controller', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPrisma.user.findUnique.mockResolvedValue({ passwordHash: 'hash' });
   });
 
   describe('getMe', () => {
@@ -126,7 +134,7 @@ describe('User Controller', () => {
 
       const mockReqWithQuery = {
         ...mockReq,
-        query: { format: 'csv' },
+        body: { password: 'senha-atual', format: 'csv' },
       } as any;
 
       await exportTransactions(mockReqWithQuery, mockRes);
@@ -143,7 +151,7 @@ describe('User Controller', () => {
 
       const mockReqWithQuery = {
         ...mockReq,
-        query: { format: 'pdf' },
+        body: { password: 'senha-atual', format: 'pdf' },
       } as any;
 
       await exportTransactions(mockReqWithQuery, mockRes);
@@ -158,7 +166,7 @@ describe('User Controller', () => {
     it('should throw AppError on invalid format', async () => {
       const mockReqWithQuery = {
         ...mockReq,
-        query: { format: 'xml' },
+        body: { password: 'senha-atual', format: 'xml' },
       } as any;
       await expect(
         exportTransactions(mockReqWithQuery, mockRes)
@@ -173,7 +181,8 @@ describe('User Controller', () => {
 
       const mockReqWithQuery = {
         ...mockReq,
-        query: {
+        body: {
+          password: 'senha-atual',
           format: 'csv',
           startDate: '2024-01-01',
           endDate: '2024-01-31',
@@ -217,7 +226,7 @@ describe('User Controller', () => {
 
       const mockReqWithQuery = {
         ...mockReq,
-        query: { format: 'csv' },
+        body: { password: 'senha-atual', format: 'csv' },
       } as any;
 
       await exportTransactions(mockReqWithQuery, mockRes);
@@ -244,7 +253,7 @@ describe('User Controller', () => {
 
       const mockReqWithQuery = {
         ...mockReq,
-        query: { format: 'pdf' },
+        body: { password: 'senha-atual', format: 'pdf' },
       } as any;
 
       await exportTransactions(mockReqWithQuery, mockRes);
