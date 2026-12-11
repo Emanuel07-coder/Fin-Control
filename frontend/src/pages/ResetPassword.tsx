@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -23,7 +23,18 @@ type FormInput = z.infer<typeof schema>;
 
 const ResetPassword: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  // Captura o token uma única vez: ele é removido da URL logo abaixo e
+  // não pode depender de searchParams depois disso.
+  const [token] = useState(() => searchParams.get("token") ?? "");
+
+  // Remove o token da URL (histórico, logs, Referer, print de tela)
+  // assim que ele é lido, preservando os demais parâmetros.
+  useEffect(() => {
+    if (!token) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("token");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [token]);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(token ? null : "Link inválido: token ausente. Solicite um novo link.");
   const {

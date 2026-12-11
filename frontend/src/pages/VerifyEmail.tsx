@@ -10,13 +10,24 @@ type Status = "loading" | "success" | "error";
 
 const VerifyEmail: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") ?? "";
+  // Captura o token uma única vez: ele é removido da URL logo abaixo e
+  // não pode depender de searchParams depois disso.
+  const [token] = useState(() => searchParams.get("token") ?? "");
   const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState<Status>(token ? "loading" : "error");
   const [error, setError] = useState<string | null>(
     token ? null : "Link inválido: token ausente. Solicite um novo e-mail de verificação."
   );
   const calledRef = useRef(false);
+
+  // Remove o token da URL (histórico, logs, Referer, print de tela)
+  // assim que ele é lido, preservando os demais parâmetros.
+  useEffect(() => {
+    if (!token) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("token");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [token]);
 
   useEffect(() => {
     if (!token || calledRef.current) return;

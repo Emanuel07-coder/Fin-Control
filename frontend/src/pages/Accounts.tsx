@@ -15,6 +15,7 @@ import { ConfirmDialog } from '../components/ui/confirm-dialog';
 import { Alert } from '../components/ui/alert';
 import { PageSkeleton } from '../components/ui/skeleton';
 import { Account, formatCurrency, parseToCentavos } from '../types';
+import { getApiErrorMessage } from '../lib/apiError';
 
 const Accounts: React.FC = () => {
   const { user } = useAuth();
@@ -35,6 +36,7 @@ const Accounts: React.FC = () => {
   const [toId, setToId] = useState('');
   const [transferAmount, setTransferAmount] = useState('');
   const [transferDate, setTransferDate] = useState(new Date().toISOString().split('T')[0]);
+  const [mutationError, setMutationError] = useState<string | null>(null);
 
   const openCreate = () => {
     setEditing(null);
@@ -51,6 +53,7 @@ const Accounts: React.FC = () => {
   };
 
   const handleSave = async () => {
+    setMutationError(null);
     const negative = initialBalance.trim().startsWith('-');
     const cents = parseToCentavos(initialBalance) * (negative ? -1 : 1);
     try {
@@ -64,11 +67,12 @@ const Accounts: React.FC = () => {
       }
       setIsModalOpen(false);
     } catch (err) {
-      console.error('Erro ao salvar conta:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível salvar a conta.'));
     }
   };
 
   const handleTransfer = async () => {
+    setMutationError(null);
     try {
       await transferMutation.mutateAsync({
         fromAccountId: fromId,
@@ -79,7 +83,7 @@ const Accounts: React.FC = () => {
       setIsTransferOpen(false);
       setTransferAmount('');
     } catch (err) {
-      console.error('Erro ao transferir:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível realizar a transferência.'));
     }
   };
 
@@ -193,14 +197,18 @@ const Accounts: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         title={editing ? 'Editar Conta' : 'Nova Conta'}
       >
+        {mutationError && (
+          <div className="mb-4"><Alert variant="danger" title="Erro">{mutationError}</Alert></div>
+        )}
         <div className="space-y-4">
           <div>
-            <label className="block text-sm text-paper-dark/60 mb-2">Nome</label>
-            <Input placeholder="Ex: Nubank" value={name} onChange={(e) => setName(e.target.value)} />
+            <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="account-name">Nome</label>
+            <Input id="account-name" placeholder="Ex: Nubank" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
-            <label className="block text-sm text-paper-dark/60 mb-2">Saldo inicial (R$)</label>
+            <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="account-initial-balance">Saldo inicial (R$)</label>
             <Input
+              id="account-initial-balance"
               type="text"
               inputMode="decimal"
               placeholder="0,00"
@@ -224,10 +232,13 @@ const Accounts: React.FC = () => {
       </Modal>
 
       <Modal isOpen={isTransferOpen} onClose={() => setIsTransferOpen(false)} title="Transferir entre contas">
+        {mutationError && (
+          <div className="mb-4"><Alert variant="danger" title="Erro">{mutationError}</Alert></div>
+        )}
         <div className="space-y-4">
           <div>
-            <label className="block text-sm text-paper-dark/60 mb-2">De</label>
-            <select value={fromId} onChange={(e) => setFromId(e.target.value)} className={selectClass}>
+            <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transfer-from">De</label>
+            <select id="transfer-from" value={fromId} onChange={(e) => setFromId(e.target.value)} className={selectClass}>
               <option value="">Selecione...</option>
               {accounts?.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -237,8 +248,8 @@ const Accounts: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm text-paper-dark/60 mb-2">Para</label>
-            <select value={toId} onChange={(e) => setToId(e.target.value)} className={selectClass}>
+            <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transfer-to">Para</label>
+            <select id="transfer-to" value={toId} onChange={(e) => setToId(e.target.value)} className={selectClass}>
               <option value="">Selecione...</option>
               {accounts?.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -248,8 +259,9 @@ const Accounts: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm text-paper-dark/60 mb-2">Valor (R$)</label>
+            <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transfer-amount">Valor (R$)</label>
             <Input
+              id="transfer-amount"
               type="text"
               inputMode="decimal"
               placeholder="0,00"
@@ -258,8 +270,8 @@ const Accounts: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-sm text-paper-dark/60 mb-2">Data</label>
-            <Input type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
+            <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transfer-date">Data</label>
+            <Input id="transfer-date" type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
           </div>
           <div className="flex gap-3 pt-2">
             <Button variant="secondary" onClick={() => setIsTransferOpen(false)} className="flex-1">
@@ -281,10 +293,16 @@ const Accounts: React.FC = () => {
         title="Excluir esta conta"
         message="Tem certeza que deseja excluir esta conta? As transações dela serão mantidas, apenas sem conta vinculada."
         isLoading={deleteMutation.isPending}
+        error={mutationError}
         onConfirm={async () => {
           if (!pendingDeleteId) return;
-          await deleteMutation.mutateAsync(pendingDeleteId);
-          setPendingDeleteId(null);
+          setMutationError(null);
+          try {
+            await deleteMutation.mutateAsync(pendingDeleteId);
+            setPendingDeleteId(null);
+          } catch (err) {
+            setMutationError(getApiErrorMessage(err, 'Não foi possível excluir a conta.'));
+          }
         }}
         onCancel={() => setPendingDeleteId(null)}
       />

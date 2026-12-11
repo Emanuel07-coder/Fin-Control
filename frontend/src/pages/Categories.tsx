@@ -14,6 +14,7 @@ import {
 import { motion } from 'framer-motion';
 import { CategoryFormData, Category, CategoryType } from '../types';
 import { useForm } from 'react-hook-form';
+import { getApiErrorMessage } from '../lib/apiError';
 
 // Cores disponíveis
 const COLORS = [
@@ -86,8 +87,9 @@ const CategoryForm: React.FC<{
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
       {/* Nome */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Nome</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="category-name">Nome</label>
         <Input
+          id="category-name"
           placeholder="Ex: Alimentação"
           {...register('name', { required: true })}
         />
@@ -95,8 +97,9 @@ const CategoryForm: React.FC<{
       
       {/* Tipo */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Tipo</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="category-type">Tipo</label>
         <select
+          id="category-type"
           value={selectedType}
           onChange={(e) => setSelectedType(e.target.value as CategoryType)}
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
@@ -109,13 +112,15 @@ const CategoryForm: React.FC<{
 
       {/* Cor */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Cor</label>
-        <div className="flex flex-wrap gap-2">
+        <span className="block text-sm text-paper-dark/60 mb-2" id="category-color-label">Cor</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-labelledby="category-color-label">
           {COLORS.map((color) => (
             <button
               key={color}
               type="button"
               onClick={() => setSelectedColor(color)}
+              aria-label={`Cor ${color}`}
+              aria-pressed={selectedColor === color}
               className={`w-8 h-8 rounded-full transition-all ${
                 selectedColor === color 
                   ? 'ring-2 ring-offset-2 ring-offset-near-black ring-gold-accent' 
@@ -129,13 +134,15 @@ const CategoryForm: React.FC<{
       
       {/* Ícone */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Ícone</label>
-        <div className="grid grid-cols-6 gap-2 max-h-40 overflow-y-auto p-1">
+        <span className="block text-sm text-paper-dark/60 mb-2" id="category-icon-label">Ícone</span>
+        <div className="grid grid-cols-6 gap-2 max-h-40 overflow-y-auto p-1" role="group" aria-labelledby="category-icon-label">
           {ICONS.map((iconName) => (
             <button
               key={iconName}
               type="button"
               onClick={() => setSelectedIcon(iconName)}
+              aria-label={`Ícone ${iconName}`}
+              aria-pressed={selectedIcon === iconName}
               className={`p-2.5 rounded-lg border flex items-center justify-center transition-all ${
                 selectedIcon === iconName
                   ? 'border-gold-accent bg-gold-accent/20 text-gold-accent'
@@ -150,7 +157,7 @@ const CategoryForm: React.FC<{
       
       {/* Preview */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Preview</label>
+        <span className="block text-sm text-paper-dark/60 mb-2">Preview</span>
         <div className="flex items-center gap-3 p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter">
           <div 
             className="p-2 rounded-full"
@@ -179,6 +186,7 @@ const Categories: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   
   const { data: categories, isLoading, error } = useCategories();
   const createMutation = useCreateCategory();
@@ -186,28 +194,30 @@ const Categories: React.FC = () => {
   const deleteMutation = useDeleteCategory();
   
   const handleCreate = async (data: CategoryFormData) => {
+    setMutationError(null);
     try {
       await createMutation.mutateAsync(data);
       setIsModalOpen(false);
     } catch (err) {
-      console.error('Erro ao criar:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível criar a categoria.'));
     }
   };
   
   const handleUpdate = async (data: CategoryFormData) => {
     if (!editingCategory) return;
+    setMutationError(null);
     try {
       await updateMutation.mutateAsync({ id: editingCategory.id, data });
       setEditingCategory(null);
       setIsModalOpen(false);
     } catch (err) {
-      console.error('Erro ao atualizar:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível atualizar a categoria.'));
     }
   };
   
   const handleDelete = (id: string, isDefault: boolean) => {
     if (isDefault) {
-      alert('Categorias padrão não podem ser excluídas');
+      setMutationError('Categorias padrão não podem ser excluídas.');
       return;
     }
     setPendingDeleteId(id);
@@ -215,11 +225,12 @@ const Categories: React.FC = () => {
 
   const confirmDelete = async () => {
     if (!pendingDeleteId) return;
+    setMutationError(null);
     try {
       await deleteMutation.mutateAsync(pendingDeleteId);
       setPendingDeleteId(null);
     } catch (err) {
-      console.error('Erro ao excluir:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível excluir a categoria.'));
     }
   };
   
@@ -276,6 +287,12 @@ const Categories: React.FC = () => {
         </div>
       </motion.div>
       
+      {mutationError && !isModalOpen && pendingDeleteId === null && (
+        <div className="max-w-7xl mx-auto mb-6">
+          <Alert variant="danger" title="Erro">{mutationError}</Alert>
+        </div>
+      )}
+
       {/* Categorias Padrão */}
       {defaultCategories.length > 0 && (
         <div className="max-w-7xl mx-auto mb-8">
@@ -368,6 +385,9 @@ const Categories: React.FC = () => {
         onClose={() => { setIsModalOpen(false); setEditingCategory(null); }}
         title={editingCategory ? 'Editar Categoria' : 'Nova Categoria'}
       >
+        {mutationError && (
+          <div className="mb-4"><Alert variant="danger" title="Erro">{mutationError}</Alert></div>
+        )}
         <CategoryForm
           initialData={editingCategory || undefined}
           onSubmit={editingCategory ? handleUpdate : handleCreate}
@@ -381,6 +401,7 @@ const Categories: React.FC = () => {
         title="Excluir esta categoria"
         message="Tem certeza que deseja excluir esta categoria? Esta ação não pode ser desfeita."
         isLoading={deleteMutation.isPending}
+        error={mutationError}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDeleteId(null)}
       />

@@ -29,6 +29,7 @@ import {
 import { useForm } from 'react-hook-form';
 import api from '../services/api';
 import { CategoryIcon } from './Categories';
+import { getApiErrorMessage, getBlobApiErrorMessage } from '../lib/apiError';
 
 type FilterType = 'ALL' | 'INCOME' | 'EXPENSE';
 
@@ -121,8 +122,9 @@ const TransactionForm: React.FC<{
       
       {/* Categoria */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Categoria</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transaction-category">Categoria</label>
         <select
+          id="transaction-category"
           {...register('categoryId', { required: 'Categoria é obrigatória' })}
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
         >
@@ -140,8 +142,9 @@ const TransactionForm: React.FC<{
       
       {/* Conta */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Conta (opcional)</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transaction-account">Conta (opcional)</label>
         <select
+          id="transaction-account"
           {...register('accountId')}
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
         >
@@ -156,8 +159,9 @@ const TransactionForm: React.FC<{
 
       {/* Valor */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Valor (R$)</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transaction-amount">Valor (R$)</label>
         <Input
+          id="transaction-amount"
           type="text"
           placeholder="0,00"
           inputMode="decimal"
@@ -177,8 +181,9 @@ const TransactionForm: React.FC<{
       
       {/* Descrição */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Descrição (opcional)</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transaction-description">Descrição (opcional)</label>
         <Input
+          id="transaction-description"
           placeholder="Ex: Supermercado, Salário..."
           {...register('description')}
         />
@@ -186,8 +191,9 @@ const TransactionForm: React.FC<{
       
       {/* Data */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Data</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transaction-date">Data</label>
         <Input
+          id="transaction-date"
           type="date"
           {...register('date', { required: 'Data é obrigatória' })}
         />
@@ -198,8 +204,9 @@ const TransactionForm: React.FC<{
       
       {/* Recorrência */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Recorrência</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transaction-recurrence">Recorrência</label>
         <select
+          id="transaction-recurrence"
           {...register('recurrence')}
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
         >
@@ -237,6 +244,10 @@ const Transactions: React.FC = () => {
   const [isExporting, setIsExporting] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const [exportFormat, setExportFormat] = useState<'csv' | 'pdf' | null>(null);
+  const [exportPassword, setExportPassword] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
   
   const { data, isLoading, error } = useTransactions(
     { page, limit: 20, type: filter === 'ALL' ? undefined : filter }
@@ -249,22 +260,24 @@ const Transactions: React.FC = () => {
   const deleteMutation = useDeleteTransaction();
   
   const handleCreate = async (data: TransactionFormData) => {
+    setMutationError(null);
     try {
       await createMutation.mutateAsync(data);
       setIsModalOpen(false);
     } catch (err) {
-      console.error('Erro ao criar transação:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível criar a transação.'));
     }
   };
 
   const handleUpdate = async (data: TransactionFormData) => {
     if (!editingTransaction) return;
+    setMutationError(null);
     try {
       await updateMutation.mutateAsync({ id: editingTransaction.id, data });
       setEditingTransaction(null);
       setIsModalOpen(false);
     } catch (err) {
-      console.error('Erro ao atualizar transação:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível atualizar a transação.'));
     }
   };
   
@@ -272,20 +285,27 @@ const Transactions: React.FC = () => {
 
   const confirmDelete = async () => {
     if (!pendingDeleteId) return;
+    setMutationError(null);
     try {
       await deleteMutation.mutateAsync(pendingDeleteId);
       setPendingDeleteId(null);
     } catch (err) {
-      console.error('Erro ao excluir:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível excluir a transação.'));
     }
   };
 
-  const handleExport = async (format: 'csv' | 'pdf') => {
+  const handleExport = async () => {
+    if (!exportFormat) return;
+    const format = exportFormat;
     try {
       setIsExporting(format);
-      const response = await api.get(`/user/export?format=${format}`, {
-        responseType: 'blob',
-      });
+      setExportError(null);
+      // Reautenticação: exportação exige a senha atual (POST com corpo).
+      const response = await api.post(
+        '/user/export',
+        { password: exportPassword, format },
+        { responseType: 'blob' },
+      );
 
       const blob = new Blob([response.data], {
         type: format === 'pdf' ? 'application/pdf' : 'text/csv;charset=utf-8;',
@@ -298,9 +318,12 @@ const Transactions: React.FC = () => {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
+      setExportFormat(null);
+      setExportPassword('');
     } catch (err) {
-      console.error('Erro ao exportar:', err);
-      alert('Erro ao gerar exportação. Tente novamente.');
+      setExportError(
+        await getBlobApiErrorMessage(err, 'Erro ao gerar exportação. Tente novamente.'),
+      );
     } finally {
       setIsExporting(null);
     }
@@ -358,7 +381,7 @@ const Transactions: React.FC = () => {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => handleExport('csv')}
+              onClick={() => { setExportError(null); setExportFormat('csv'); }}
               disabled={!!isExporting}
               className="gap-2"
             >
@@ -368,7 +391,7 @@ const Transactions: React.FC = () => {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => handleExport('pdf')}
+              onClick={() => { setExportError(null); setExportFormat('pdf'); }}
               disabled={!!isExporting}
               className="gap-2"
             >
@@ -503,6 +526,9 @@ const Transactions: React.FC = () => {
         onClose={() => { setIsModalOpen(false); setEditingTransaction(null); }}
         title={editingTransaction ? 'Editar Transação' : 'Nova Transação'}
       >
+        {mutationError && (
+          <div className="mb-4"><Alert variant="danger" title="Erro">{mutationError}</Alert></div>
+        )}
         <TransactionForm
           initialData={editingTransaction || undefined}
           onSubmit={editingTransaction ? handleUpdate : handleCreate}
@@ -511,11 +537,54 @@ const Transactions: React.FC = () => {
         />
       </Modal>
 
+      <Modal
+        isOpen={exportFormat !== null}
+        onClose={() => { setExportFormat(null); setExportPassword(''); }}
+        title={`Exportar transações (${exportFormat === 'pdf' ? 'PDF' : 'CSV'})`}
+      >
+        {exportError && (
+          <div className="mb-4"><Alert variant="danger" title="Erro">{exportError}</Alert></div>
+        )}
+        <p className="text-paper-dark/70 text-sm mb-4">
+          Por segurança, confirme sua senha atual para baixar a exportação.
+        </p>
+        <div className="mb-6">
+          <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="transactions-export-password">
+            Senha atual
+          </label>
+          <Input
+            id="transactions-export-password"
+            type="password"
+            autoComplete="current-password"
+            value={exportPassword}
+            onChange={(e) => setExportPassword(e.target.value)}
+          />
+        </div>
+        <div className="flex gap-3">
+          <Button
+            variant="secondary"
+            onClick={() => { setExportFormat(null); setExportPassword(''); }}
+            disabled={!!isExporting}
+            className="flex-1"
+          >
+            Cancelar
+          </Button>
+          <Button
+            onClick={handleExport}
+            disabled={!!isExporting || !exportPassword}
+            className="flex-1"
+          >
+            {isExporting ? 'Exportando...' : 'Confirmar e exportar'}
+          </Button>
+        </div>
+      </Modal>
+
       <ConfirmDialog
         isOpen={pendingDeleteId !== null}
         title="Excluir esta transação"
         message="Tem certeza que deseja excluir esta transação? Esta ação não pode ser desfeita."
         isLoading={deleteMutation.isPending}
+        error={mutationError}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDeleteId(null)}
       />
