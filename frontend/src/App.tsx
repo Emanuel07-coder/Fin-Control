@@ -16,6 +16,7 @@ const ImportStatement = lazy(() => import('./pages/ImportStatement'));
 const Settings = lazy(() => import('./pages/Settings'));
 const TermsOfUse = lazy(() => import('./pages/TermsOfUse'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const Help = lazy(() => import('./pages/Help'));
 import CookieBanner from './components/CookieBanner';
 import api from './services/api';
 import { Loader2, LayoutDashboard, Receipt, Tag, Wallet, Menu, X, LogOut, Mail, Settings as SettingsIcon } from 'lucide-react';
@@ -212,6 +213,10 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               Política de Privacidade
             </Link>
             <span className="text-paper-dark/40">|</span>
+            <Link to="/ajuda" className="text-gold-accent hover:text-gold-light hover:underline transition-colors">
+              Ajuda
+            </Link>
+            <span className="text-paper-dark/40">|</span>
             <a href="https://github.com/Emanuel07-coder/Fin-Control/issues" target="_blank" rel="noreferrer" className="text-gold-accent hover:text-gold-light hover:underline transition-colors">
               Fale Conosco
             </a>
@@ -238,6 +243,7 @@ const AppContent: React.FC = () => {
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/terms" element={<TermsOfUse />} />
       <Route path="/privacy" element={<PrivacyPolicy />} />
+      <Route path="/ajuda" element={<Help />} />
       <Route path="/dashboard" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
       <Route path="/transactions" element={<ProtectedRoute><Layout><Transactions /></Layout></ProtectedRoute>} />
       <Route path="/categories" element={<ProtectedRoute><Layout><Categories /></Layout></ProtectedRoute>} />
