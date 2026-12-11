@@ -1,6 +1,10 @@
 # Fin-Control
 
-Controle financeiro pessoal full-stack com autenticação segura (JWT + refresh tokens), isolamento de dados por usuário, gerenciamento de orçamentos, categorias, transações, dashboards e conformidade LGPD/CDC.
+[![CI/CD](https://github.com/Emanuel07-coder/Fin-Control/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Emanuel07-coder/Fin-Control/actions/workflows/ci-cd.yml)
+
+**Site no ar:** https://fin-control.me
+
+Controle financeiro pessoal full-stack com autenticação segura (JWT + refresh tokens), isolamento de dados por usuário, gerenciamento de orçamentos, categorias, transações, contas, dashboards e conformidade LGPD/CDC.
 
 ## Sumário
 
@@ -14,14 +18,19 @@ Controle financeiro pessoal full-stack com autenticação segura (JWT + refresh 
 - [Testes](#testes)
 - [Documentação da API (Swagger)](#documentação-da-api-swagger)
 - [Licença](#licença)
+- [Deploy](#deploy)
+- [Contribuindo](#contribuindo)
 
 ## Visão Geral
 
 Fin-Control é uma aplicação full-stack para controle financeiro pessoal, permitindo aos usuários:
 
-- Gerenciar receitas e despesas por categoria
+- Gerenciar receitas e despesas por categoria, com categorias separadas por tipo (receita, despesa ou ambas)
 - Criar e acompanhar orçamentos mensais com alertas de limite
-- Visualizar dashboard com saldo, totais e transações recentes
+- Gerenciar contas com saldo inicial e transferências entre contas (sem virar receita/despesa nos totais)
+- Importar extrato bancário OFX/CSV com prévia editável, categorização automática e deduplicação
+- Visualizar dashboard com saldo, totais, transações recentes e gráficos por categoria
+- Recuperar a senha e verificar o e-mail por link enviado via Resend
 - Exportar todos os dados em JSON (direito à portabilidade — LGPD)
 - Excluir conta e todos os dados associados (LGPD)
 - Autenticação segura com JWT, refresh tokens e cookies HttpOnly
@@ -34,8 +43,8 @@ O projeto é um **monorepo** dividido em duas pastas:
 ```
 Fin-Control/
 ├── backend/          # Node.js + Express + TypeScript + Prisma + PostgreSQL
-├── frontend/         # React + Vite + TypeScript + Tailwind CSS
-└── prisma/           # Schema e migrações do banco de dados (está em backend/prisma)
+│   └── prisma/       # Schema e migrações do banco de dados
+└── frontend/         # React + Vite + TypeScript + Tailwind CSS
 ```
 
 ```mermaid
@@ -43,12 +52,12 @@ graph TB
     subgraph Frontend [Frontend (React/Vite)]
         direction TB
         UI[Interface do Usuário] --> State[Zustand + TanStack Query]
-        State --> API[Axios (com withCredentials)]
+        State --> HttpClient[Axios (com withCredentials)]
     end
 
     subgraph Backend [Backend (Node.js/Express)]
         direction TB
-        API[Rotinas API] --> Middleware[Auth + Rate Limit + Error]
+        ApiRoutes[Rotas da API] --> Middleware[Auth + Rate Limit + Error]
         Middleware --> Controllers[Controllers]
         Controllers --> Services[Services (Lógica de Negócio)]
         Services --> Prisma[Prisma ORM]
@@ -63,7 +72,7 @@ graph TB
 
 1. **Frontend**: React 18 + Vite, Tailwind CSS para estilização, Lucide React para ícones, Framer Motion para animações, Zustand para estado global, TanStack Query para cache de servidor, React Hook Form + Zod para formulários, Playwright para testes E2E.
 2. **Backend**: API RESTful com Node.js, Express e TypeScript. Prisma ORM; o isolamento entre usuários é garantido na aplicação com filtros por `userId` em todas as consultas e validações de propriedade de categorias.
-3. **Banco de Dados**: PostgreSQL com schema Prisma contendo tabelas: `users`, `categories`, `transactions`, `budgets`, `refresh_tokens`. Políticas de Row Level Security existem no banco como camada adicional para papéis não-donos das tabelas; a conexão da aplicação (dona das tabelas) não é restringida por elas, por isso a proteção principal é o filtro por `userId` na aplicação.
+3. **Banco de Dados**: PostgreSQL com schema Prisma contendo tabelas: `users`, `categories`, `transactions`, `budgets`, `accounts`, `refresh_tokens`, `auth_tokens` (tokens de verificação de e-mail e recuperação de senha, guardados apenas como hash). Políticas de Row Level Security existem no banco como camada adicional para papéis não-donos das tabelas; a conexão da aplicação (dona das tabelas) não é restringida por elas, por isso a proteção principal é o filtro por `userId` na aplicação.
 
 ## 🔌 API Endpoints
 
@@ -82,6 +91,10 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 | GET | `/api/auth/profile` | Obter perfil do usuário logado | Sim |
 | PUT | `/api/auth/profile` | Atualizar perfil do usuário | Sim |
 | POST | `/api/auth/change-password` | Alterar senha do usuário | Sim |
+| POST | `/api/auth/forgot-password` | Solicitar link de recuperação de senha por e-mail (resposta genérica) | Não |
+| POST | `/api/auth/reset-password` | Redefinir a senha com o token recebido por e-mail | Não |
+| POST | `/api/auth/verify-email` | Verificar o e-mail com o token recebido | Não |
+| POST | `/api/auth/resend-verification` | Reenviar o e-mail de verificação | Sim |
 
 ### Usuário (`/api/user`)
 
@@ -107,6 +120,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 |--------|------|-----------|-----------|
 | GET | `/api/transactions` | Listar transações com filtros opcionais | Sim |
 | POST | `/api/transactions` | Criar nova transação | Sim |
+| POST | `/api/transactions/batch` | Criar transações em lote (importação de extrato, com deduplicação) | Sim |
 | GET | `/api/transactions/:id` | Obter transação por ID | Sim |
 | PUT | `/api/transactions/:id` | Atualizar transação (verificação de propriedade) | Sim |
 | DELETE | `/api/transactions/:id` | Excluir transação (verificação de propriedade) | Sim |
@@ -126,6 +140,17 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 | Método | Rota | Descrição | Protegido |
 |--------|------|-----------|-----------|
 | GET | `/api/dashboard` | Resumo do dashboard: saldo, receitas, despesas, transações recentes, alertas de orçamento | Sim |
+| GET | `/api/dashboard/charts` | Dados dos gráficos do dashboard (agregação por categoria) | Sim |
+
+### Contas (`/api/accounts`)
+
+| Método | Rota | Descrição | Protegido |
+|--------|------|-----------|-----------|
+| GET | `/api/accounts` | Listar contas com saldo atual | Sim |
+| POST | `/api/accounts` | Criar conta (com saldo inicial) | Sim |
+| POST | `/api/accounts/transfer` | Transferir entre contas | Sim |
+| PUT | `/api/accounts/:id` | Atualizar conta | Sim |
+| DELETE | `/api/accounts/:id` | Excluir conta (transações são mantidas) | Sim |
 
 ## Tecnologias Utilizadas
 
@@ -165,6 +190,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 | CORS | 2.8.5 | Compartilhamento de recursos entre origens |
 | express-rate-limit | 8.4.1 | Limitação de taxa |
 | pdfkit | 0.15.0 | Geração de PDF |
+| Resend | API HTTP | Envio de e-mails transacionais (verificação e recuperação de senha) |
 
 ### DevOps & Testing
 
@@ -172,7 +198,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 |------------|-----|
 | Vitest | Testes unitários e de integração (backend e frontend) |
 | Playwright | Testes E2E (frontend) |
-| GitHub Actions | CI/CD (`.github/workflows/ci.yml`) |
+| GitHub Actions | CI/CD (`.github/workflows/ci-cd.yml`) |
 | ESLint | Linting de código |
 | Prettier | Formatação de código |
 
@@ -220,8 +246,8 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 1. **Clonar o repositório**
 
    ```bash
-   git clone https://github.com/seu-usuario/fin-control.git
-   cd fin-control
+   git clone https://github.com/Emanuel07-coder/Fin-Control.git
+   cd Fin-Control
    ```
 
 2. **Configurar variáveis de ambiente**
@@ -247,7 +273,12 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    # Servidor
    PORT=3001
    NODE_ENV="development"
-   APP_URL="http://localhost:3001"
+   # URL do frontend, usada nos links dos e-mails
+   APP_URL="http://localhost:5173"
+
+   # E-mail transacional (opcional em dev; sem a chave, e-mails não são enviados)
+   RESEND_API_KEY=""
+   EMAIL_FROM="FinControl <nao-responda@fin-control.me>"
    ```
 
    No frontend, crie `.env` baseado em:
@@ -298,7 +329,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
 
 ### Backend
 
-O backend possui 104 testes passando (100%) cobrindo services, controllers e autenticação.
+O backend possui 114 testes passando cobrindo services, controllers, autenticação e os fluxos de verificação de e-mail/recuperação de senha. Os testes de integração exigem um banco de teste (nome contendo `test`).
 
 ```bash
 cd backend
@@ -306,6 +337,8 @@ npm test
 ```
 
 ### Frontend
+
+São 14 testes unitários (Vitest), incluindo o parser de importação de extrato OFX/CSV.
 
 ```bash
 cd frontend
@@ -359,7 +392,9 @@ Um checklist detalhado para validação manual no navegador está disponível em
 | `JWT_ACCESS_SECRET` | Chave principal dos access tokens (precedência sobre `JWT_SECRET`) | Sim* |
 | `PORT` | Porta do servidor | Não (padrão: 3001) |
 | `NODE_ENV` | Ambiente (`development`/`production`) | Não |
-| `APP_URL` | URL pública da aplicação | Não |
+| `APP_URL` | URL pública do frontend, usada nos links dos e-mails (ex.: `https://fin-control.me`) | Não |
+| `RESEND_API_KEY` | Chave da API do Resend para envio de e-mails; sem ela, e-mails não são enviados | Não |
+| `EMAIL_FROM` | Remetente dos e-mails (padrão: `FinControl <nao-responda@fin-control.me>`) | Não |
 
 ### Frontend (`frontend/.env`)
 
@@ -375,36 +410,38 @@ Este projeto está licenciado sob a licença MIT — veja o arquivo [LICENSE](LI
 
 ### Backend — Render
 
-O backend é hospedado no **Render** como Web Service.
+O backend é hospedado no **Render** como Web Service, com o banco PostgreSQL no **Supabase**.
 
 **Configuração no Render:**
 1. Conecte o repositório GitHub (`Emanuel07-coder/Fin-Control`)
 2. Crie um **Web Service** com:
-   - **Build Command**: `cd backend && npm ci && npm run build`
-   - **Start Command**: `cd backend && npm start`
+   - **Root Directory**: `backend`
+   - **Build Command**: `npm ci --include=dev && npm run build`
+     - O `--include=dev` é necessário: TypeScript, `@types/*` e o CLI do Prisma ficam em `devDependencies`, e o Render instala em modo produção por padrão.
+   - **Start Command**: `npm start`
+     - O script roda `prisma migrate deploy && node dist/server.js`, ou seja, as migrations são aplicadas no start.
    - **Environment**: Node
    - **Node Version**: 22
 3. Adicione as variáveis de ambiente (Settings → Environment):
-   - `DATABASE_URL` — PostgreSQL gerenciado do Render (Internal Database) ou externo
-   - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ACCESS_SECRET` — gere com `openssl rand -base64 64`
+   - `DATABASE_URL` e `DIRECT_URL` — strings do pooler do Supabase (abaixo)
+   - `JWT_REFRESH_SECRET`, `JWT_ACCESS_SECRET` — gere com `openssl rand -base64 64`
    - `NODE_ENV=production`
-   - `PORT=3001` (o Render usa `PORT` automaticamente)
-   - `APP_URL=https://seu-backend.onrender.com`
+   - `APP_URL=https://fin-control.me` (URL do frontend, usada nos links dos e-mails)
+   - `RESEND_API_KEY` — chave da API do Resend (domínio `fin-control.me` verificado)
 
-**Banco de Dados (PostgreSQL):**
-- Use o **Render PostgreSQL** (Managed Database) para produção
-- Copie a *Internal Database URL* para `DATABASE_URL`
-- O Render executa migrações automaticamente via `prisma migrate deploy` no build (configure no `package.json` ou use `render.yaml`)
+**Banco de Dados (Supabase PostgreSQL via pooler):**
+- `DATABASE_URL`: transaction pooler, porta `6543`, com `?pgbouncer=true`
+- `DIRECT_URL`: session pooler, porta `5432` (host terminando em `pooler.supabase.com`), usada pelas migrations
+- Não use o host direto `db.<projeto>.supabase.co`: ele só responde em IPv6 e o Render sai por IPv4, então a conexão falha.
+- Copie as strings prontas em Supabase → Connect → ORMs/Prisma e substitua a senha.
 
-**Deploy Automático:**
-- Configurado via GitHub Actions (`.github/workflows/ci-cd.yml`)
-- Secrets necessários no GitHub:
-  - `RENDER_API_KEY` — API Key do Render
-  - `RENDER_BACKEND_SERVICE_ID` — ID do serviço Web no Render
+**Deploy:**
+- Hoje o backend é publicado por **deploy manual** no Render (Manual Deploy → Deploy latest commit).
+- O workflow de CI (`.github/workflows/ci-cd.yml`) tem um job de deploy do backend, mas ele depende de secrets ainda não cadastrados no GitHub (`RENDER_API_KEY`, `RENDER_BACKEND_SERVICE_ID`).
 
 ### Frontend — Vercel
 
-O frontend é hospedado no **Vercel**.
+O frontend é hospedado no **Vercel**, no domínio **https://fin-control.me** (`www` redireciona para o apex).
 
 **Configuração no Vercel:**
 1. Importe o repositório GitHub
@@ -412,16 +449,12 @@ O frontend é hospedado no **Vercel**.
 3. **Root Directory**: `frontend`
 4. **Build Command**: `npm run build`
 5. **Output Directory**: `dist`
-6. **Install Command**: `npm ci`
-7. Variáveis de ambiente:
-   - `VITE_API_URL=https://seu-backend.onrender.com/api` (URL da API no Render)
+6. Variáveis de ambiente:
+   - `VITE_API_URL=https://fin-control.onrender.com/api` (URL da API no Render)
 
-**Deploy Automático:**
-- Configurado via GitHub Actions (`.github/workflows/ci-cd.yml`)
-- Secrets necessários no GitHub:
-  - `VERCEL_TOKEN` — Token de acesso da Vercel
-  - `VERCEL_ORG_ID` — ID da organização/equipe
-  - `VERCEL_PROJECT_ID` — ID do projeto Vercel
+**Deploy:**
+- Hoje o frontend é publicado pela **integração Git da Vercel** a cada merge na `main`.
+- O job de deploy do frontend no CI depende de secrets ainda não cadastrados no GitHub (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`).
 
 ### Secrets do GitHub (Configure em Settings → Secrets and variables → Actions)
 
