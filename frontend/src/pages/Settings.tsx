@@ -250,6 +250,13 @@ export const Settings: React.FC = () => {
               </div>
             </div>
 
+            <Alert variant="danger" title="Sem recuperação automática">
+              Não há códigos de recuperação. Se você perder o acesso ao aplicativo
+              autenticador, não será possível recuperar nem desativar o MFA pelo site,
+              nem redefinindo a senha. Nesse caso, entre em contato com o administrador
+              do Fin-Control para solicitar a desativação manual.
+            </Alert>
+
             {mfaFeedback && <Alert variant="success" title="MFA">{mfaFeedback}</Alert>}
             {mfaError && <Alert variant="danger" title="Erro">{mfaError}</Alert>}
 

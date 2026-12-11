@@ -190,6 +190,8 @@ const Login: React.FC = () => {
                 <p className="mt-1.5 text-xs text-paper-dark/60">
                   Sua conta tem autenticação em dois fatores. Informe o código de
                   6 dígitos do aplicativo autenticador e clique em Entrar novamente.
+                  Perdeu o acesso ao autenticador? Não há recuperação automática pelo
+                  site: entre em contato com o administrador do Fin-Control.
                 </p>
               </motion.div>
             )}
