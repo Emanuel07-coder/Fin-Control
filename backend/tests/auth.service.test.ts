@@ -35,6 +35,12 @@ vi.mock('../src/config/database', () => {
       create: vi.fn(),
       findUnique: vi.fn(),
     },
+    authToken: {
+      updateMany: vi.fn(async () => ({ count: 0 })),
+      create: vi.fn(async () => ({})),
+      findUnique: vi.fn(async () => null),
+      update: vi.fn(async () => ({})),
+    },
   };
   return {
     default: mockPrisma,
@@ -51,6 +57,10 @@ vi.mock('../src/utils/jwt', () => ({
   hashRefreshToken: vi.fn(() => 'a'.repeat(64)),
 }));
 vi.mock('../src/middleware/auth');
+vi.mock('../src/utils/email', () => ({
+  sendVerificationEmail: vi.fn(async () => true),
+  sendPasswordResetEmail: vi.fn(async () => true),
+}));
 vi.mock('../src/utils/schemas', () => {
   return {
     registerSchema: { parse: vi.fn((input) => input) },
@@ -58,6 +68,9 @@ vi.mock('../src/utils/schemas', () => {
     refreshSchema: { parse: vi.fn((input) => input) },
     profileSchema: { parse: vi.fn((input) => input) },
     changePasswordSchema: { parse: vi.fn((input) => input) },
+    forgotPasswordSchema: { parse: vi.fn((input) => input) },
+    resetPasswordSchema: { parse: vi.fn((input) => input) },
+    verifyEmailSchema: { parse: vi.fn((input) => input) },
   };
 });
 vi.mock('node:crypto', () => {
@@ -147,7 +160,7 @@ describe('Auth Service', () => {
           passwordHash: 'hashedPassword',
           currency: 'BRL',
         },
-        select: { id: true, name: true, email: true, currency: true },
+        select: { id: true, name: true, email: true, currency: true, emailVerifiedAt: true },
       });
       expect(mockPrisma.refreshToken.create).toHaveBeenCalledWith({
         data: {
@@ -399,7 +412,7 @@ describe('Auth Service', () => {
 
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'user-123' },
-        select: { id: true, name: true, email: true, currency: true, darkMode: true, createdAt: true },
+        select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
       });
       expect(result).toEqual({
         message: 'Perfil carregado',
