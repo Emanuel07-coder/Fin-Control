@@ -1,10 +1,12 @@
 import { Request } from 'express';
 
-// Extensão do Request do Express com o campo `user` injetado pelo middleware de autenticação.
-// Centralizada aqui para evitar redefinições duplicadas em services/controllers.
+// Extensão do Request do Express com os campos injetados pelos middlewares
+// de autenticação e observabilidade. Centralizada aqui para evitar
+// redefinições duplicadas em services/controllers.
 declare module 'express-serve-static-core' {
   interface Request {
-    user?: { userId: string };
+    user?: { userId: string; emailVerifiedAt?: Date | null };
+    requestId?: string;
   }
 }
 
