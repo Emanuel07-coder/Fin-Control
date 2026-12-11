@@ -42,6 +42,7 @@ export const Alert: React.FC<AlertProps> = ({ variant, title, children }) => {
 
   return (
     <div
+      role={variant === 'danger' || variant === 'warning' ? 'alert' : 'status'}
       className={`flex gap-3 p-4 rounded-lg border ${style.bg}`}
     >
       <div className={`p-1 rounded-lg ${style.iconBg} ${style.icon}`}>
