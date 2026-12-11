@@ -418,12 +418,15 @@ Um checklist detalhado para validação manual no navegador está disponível em
 | `APP_URL` | URL pública do frontend, usada nos links dos e-mails (ex.: `https://fin-control.me`) | Não |
 | `RESEND_API_KEY` | Chave da API do Resend para envio de e-mails; sem ela, e-mails não são enviados | Não |
 | `EMAIL_FROM` | Remetente dos e-mails (padrão: `FinControl <nao-responda@fin-control.me>`) | Não |
+| `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | Anti-abuso compartilhado (trava de login e limite do esqueci-senha) no Upstash Redis via REST; sem elas, o estado fica na memória do processo e zera em restart | Não |
+| `SENTRY_DSN` | Captura de erros inesperados do backend no Sentry (sem PII/dado financeiro); sem ela, nada é enviado | Não |
 
 ### Frontend (`frontend/.env`)
 
 | Variável | Descrição |
 |----------|-----------|
 | `VITE_API_URL` | URL base da API backend (ex.: `https://seu-backend.onrender.com/api`) |
+| `VITE_SENTRY_DSN` | Captura de erros do navegador no Sentry (opcional; sem ela, nada é enviado) |
 
 ## Licença
 
@@ -451,6 +454,7 @@ O backend é hospedado no **Render** como Web Service, com o banco PostgreSQL no
    - `NODE_ENV=production`
    - `APP_URL=https://fin-control.me` (URL do frontend, usada nos links dos e-mails)
    - `RESEND_API_KEY` — chave da API do Resend (domínio `fin-control.me` verificado)
+   - Opcionais: `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (anti-abuso compartilhado) e `SENTRY_DSN` (captura de erros)
 
 **Banco de Dados (Supabase PostgreSQL via pooler):**
 - `DATABASE_URL`: transaction pooler, porta `6543`, com `?pgbouncer=true`
@@ -474,6 +478,7 @@ O frontend é hospedado no **Vercel**, no domínio **https://fin-control.me** (`
 5. **Output Directory**: `dist`
 6. Variáveis de ambiente:
    - `VITE_API_URL=https://fin-control.onrender.com/api` (URL da API no Render)
+   - Opcional: `VITE_SENTRY_DSN` (captura de erros do navegador; exige redeploy para entrar no bundle)
 
 **Deploy:**
 - Automático pelo CI a cada merge na `main` (job com Vercel CLI a partir da raiz do repositório, pois o Root Directory do projeto é `frontend`).

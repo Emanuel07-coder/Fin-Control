@@ -2,9 +2,21 @@ import 'dotenv/config';
 import { validateEnv } from './config/env';
 import app from './utils/app';
 import prisma from './config/database';
+import { captureException } from './utils/sentry';
 
 // Valida variáveis obrigatórias antes de conectar ao banco / iniciar o servidor
 validateEnv();
+
+// Erros fora do ciclo de requisição: reporta (se Sentry configurado) e
+// mantém o comportamento padrão de encerrar em exceção não tratada.
+process.on('unhandledRejection', (reason) => {
+  captureException(reason instanceof Error ? reason : new Error('unhandledRejection'));
+});
+process.on('uncaughtException', (error) => {
+  captureException(error);
+  console.error('❌ Exceção não tratada:', error.name);
+  process.exit(1);
+});
 
 const PORT = Number(process.env.PORT) || 3001;
 
