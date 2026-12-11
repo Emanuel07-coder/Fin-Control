@@ -31,7 +31,7 @@ const getCachedUser = async (userId: string): Promise<UserCache | null> => {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, email: true, currency: true, darkMode: true, createdAt: true },
+    select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
   });
 
   if (!user) return null;

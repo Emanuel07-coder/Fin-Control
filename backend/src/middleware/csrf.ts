@@ -6,7 +6,16 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 // Login/cadastro não têm sessão prévia; refresh é o bootstrap da sessão após
 // recarregar a página (o frontend ainda não conhece o token CSRF) e exige
 // header customizado, o que já dispara preflight CORS em origem cruzada.
-const EXEMPT_PATHS = new Set(['/api/auth/login', '/api/auth/register', '/api/auth/refresh']);
+const EXEMPT_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  // Endpoints públicos acionados por link de e-mail: quem clica pode não
+  // conhecer o token CSRF da sessão (ou nem ter sessão).
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+  '/api/auth/verify-email',
+]);
 
 export const parseCookies = (req: Request): Record<string, string> => {
   const header = req.headers.cookie ?? '';
