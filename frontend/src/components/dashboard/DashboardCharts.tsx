@@ -184,6 +184,38 @@ export function DashboardCharts({
           {emptyMessage}
         </div>
       ) : (
+        <>
+        {/* Alternativa textual do gráfico para leitores de tela */}
+        <table className="sr-only">
+          <caption>{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Categoria</th>
+              <th scope="col">Valor</th>
+              <th scope="col">Percentual</th>
+            </tr>
+          </thead>
+          <tbody>
+            {chartData.map((entry) => {
+              const total = chartData.reduce((sum, item) => sum + item.value, 0);
+              const percent = total > 0 ? (entry.value / total) * 100 : 0;
+              return (
+                <tr key={entry.name}>
+                  <th scope="row">{entry.name}</th>
+                  <td>{formatCurrency(entry.value)}</td>
+                  <td>
+                    {percent.toLocaleString('pt-BR', {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    })}
+                    %
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div aria-hidden="true">
         <ResponsiveContainer width="100%" height={320}>
           <PieChart margin={{ top: 24, right: 36, bottom: 8, left: 36 }}>
             <Tooltip content={CurrencyTooltip} />
@@ -206,6 +238,8 @@ export function DashboardCharts({
             </Pie>
           </PieChart>
         </ResponsiveContainer>
+        </div>
+        </>
       )}
     </div>
   );
@@ -228,17 +262,21 @@ export function DashboardCharts({
           </button>
         ))}
         <span className="px-2 text-paper-dark/40">|</span>
-        <label className="text-xs text-paper-dark/50 mr-2">
-          Período personalizado:
+        <label className="text-xs text-paper-dark/50 mr-2" htmlFor="charts-start-date">
+          Período personalizado: de
         </label>
         <input
+          id="charts-start-date"
           type="date"
           value={startDate}
           onChange={(e) => setStartDate(e.target.value)}
           className="px-2 py-1.5 rounded border border-charcoal-lighter bg-charcoal-light text-paper-dark text-sm focus:outline-none focus:ring-1 focus:ring-gold-accent"
         />
-        <span className="px-1 text-paper-dark/40">até</span>
+        <label className="px-1 text-xs text-paper-dark/50" htmlFor="charts-end-date">
+          até
+        </label>
         <input
+          id="charts-end-date"
           type="date"
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
