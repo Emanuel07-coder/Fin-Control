@@ -2,6 +2,10 @@ import React from 'react';
 import { FileText } from 'lucide-react';
 import { Alert } from '../components/ui/alert';
 
+const H2: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">{children}</h2>
+);
+
 export const TermsOfUse: React.FC = () => {
   return (
     <div className="min-h-screen bg-rich-black p-4 sm:p-6 md:p-8 max-w-3xl mx-auto">
@@ -16,72 +20,83 @@ export const TermsOfUse: React.FC = () => {
         </div>
 
         <Alert variant="info" title="Última atualização">
-          05 de novembro de 2026
+          11 de dezembro de 2026
         </Alert>
 
         <div className="space-y-6 text-paper-dark/70 text-sm leading-relaxed">
           <p>
-            Estes Termos de Uso regem o uso do aplicativo FinControl (o
-            &ldquo;App&rdquo;), uma ferramenta de controle financeiro pessoal.
-            Ao acessar ou usar o App, você concorda com estes termos.
+            Estes Termos regem o uso do FinControl, uma ferramenta de controle
+            financeiro pessoal mantida por Emanuel Campos dos Santos. Ao criar
+            uma conta, você concorda com estes Termos e com a Política de
+            Privacidade.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            1. Aceitação dos Termos
-          </h2>
+          <H2>1. Conta e segurança</H2>
           <p>
-            Ao criar uma conta no FinControl, você declara ter capacidade civil
-            para contratar e concorda em estar vinculado a estes Termos de Uso e
-            à nossa Política de Privacidade. Se você não concordar, não deverá
-            usar o App.
+            Você é responsável por manter suas credenciais em sigilo e por tudo
+            que acontecer na sua conta. Use uma senha forte e um e-mail que
+            você controla, porque é por ele que a recuperação de acesso
+            funciona. Para lançar dados, é preciso confirmar o e-mail.
+          </p>
+          <p>
+            A autenticação em dois fatores é opcional. Atenção: ela não tem
+            códigos de recuperação. Se você perder o aplicativo autenticador,
+            não será possível recuperar nem desativar o recurso pelo site, nem
+            redefinindo a senha; nesse caso, escreva para{' '}
+            <strong>privacy@fin-control.me</strong> a partir do e-mail da
+            conta para pedir a desativação manual ao administrador.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            2. Conta de Usuário
-          </h2>
+          <H2>2. Uso permitido</H2>
           <p>
-            Você é responsável por manter a confidencialidade de suas credenciais
-            de acesso e por todas as atividades que ocorram sob sua conta.
-            Recomendamos o uso de senhas fortes e a ativação de todas as medidas
-            de segurança disponíveis.
+            O FinControl é para o seu controle financeiro pessoal. Não use o
+            serviço para fins ilegais ou fraudulentos, não tente acessar dados
+            de outras pessoas, não sobrecarregue nem tente burlar os limites e
+            proteções do sistema. Contas que abusarem do serviço podem ser
+            suspensas ou encerradas.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            3. Uso Permitido
-          </h2>
+          <H2>3. Seus dados</H2>
           <p>
-            O FinControl destina-se exclusivamente ao controle financeiro pessoal.
-            Você não deve utilizar o App para fins ilegais, fraudulentos ou que
-            possam danificar o funcionamento do sistema.
+            Os dados que você lança são seus. Você pode exportá-los e excluir
+            sua conta a qualquer momento em Configurações. O tratamento de
+            dados pessoais segue a Política de Privacidade e a LGPD.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            4. Dados Pessoais e LGPD
-          </h2>
+          <H2>4. Disponibilidade</H2>
           <p>
-            O FinControl coleta e trata dados pessoais em conformidade com a Lei
-            Geral de Proteção de Dados (LGPD). Você tem direito a acessar,
-            corrigir, exportar e excluir seus dados a qualquer momento através
-            das opções na página de Configurações.
+            O FinControl é um projeto independente, mantido por uma pessoa, e
+            é oferecido &ldquo;no estado em que se encontra&rdquo;, sem
+            garantia de disponibilidade contínua. Pode haver interrupções para
+            manutenção, atualizações ou falhas de provedores. Faça exportações
+            periódicas dos seus dados se eles forem críticos para você.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            5. Limitação de Responsabilidade
-          </h2>
+          <H2>5. Suporte</H2>
           <p>
-            O FinControl é fornecido &ldquo;no estado em que se encontra&rdquo;,
-            sem garantias de qualquer tipo. Não nos responsabilizamos por
-            prejuízos decorrentes do uso inadequado do App.
+            Dúvidas e problemas podem ser enviados para{' '}
+            <strong>privacy@fin-control.me</strong>. Como o serviço é mantido
+            por uma pessoa que também trabalha e estuda, a resposta pode levar
+            alguns dias úteis. Nunca envie sua senha ou códigos de
+            autenticação por e-mail; ninguém do FinControl vai pedi-los.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            6. Modificações nos Termos
-          </h2>
+          <H2>6. Limitação de responsabilidade</H2>
           <p>
-            Podemos atualizar estes Termos de Uso periodicamente. Notificaremos
-            os usuários por e-mail sobre mudanças significativas. O uso
-            contínuo do App após tais mudanças constitui aceitação dos novos
-            termos.
+            O FinControl organiza informações que você mesmo lança e não é
+            consultoria financeira, contábil ou de investimento. Confira os
+            valores antes de tomar decisões com base neles. Não nos
+            responsabilizamos por prejuízos decorrentes de dados lançados
+            incorretamente ou do uso inadequado do serviço.
+          </p>
+
+          <H2>7. Mudanças nestes Termos</H2>
+          <p>
+            Podemos atualizar estes Termos. Mudanças relevantes serão avisadas
+            no próprio site, e a data de atualização no topo desta página
+            sempre indica a versão vigente. Continuar usando o FinControl após
+            a mudança significa aceitar a nova versão; se não concordar, você
+            pode exportar seus dados e excluir a conta.
           </p>
 
           <div className="mt-8 pt-6 border-t border-charcoal-lighter">
