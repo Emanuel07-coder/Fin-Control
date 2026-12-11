@@ -11,11 +11,13 @@ const createUniqueTestUser = async (prefix: string) => {
   const testUser = {
     name: `${prefix} User`,
     email: uniqueEmail,
+    acceptedTerms: true,
     password: 'TestPassword123',
   };
 
   const response = await request(app)
     .post(`${BASE_URL}/auth/register`)
+    .set('X-Requested-With', 'XMLHttpRequest')
     .send(testUser);
 
   const accessToken = response.body?.data?.tokens?.accessToken || response.body?.data?.accessToken;
@@ -28,6 +30,9 @@ const createUniqueTestUser = async (prefix: string) => {
     throw new Error(`Falha ao obter token para ${prefix}: ${JSON.stringify(response.body)}`);
   }
 
+  // Escrita de dados exige e-mail verificado: marca direto no banco de teste.
+  await prisma.user.update({ where: { email: uniqueEmail }, data: { emailVerifiedAt: new Date() } });
+
   return { accessToken, refreshToken, user: response.body?.data?.user, testUser };
 };
 
@@ -36,6 +41,7 @@ describe('Auth Controller', () => {
   const testUser = {
     name: 'Test User',
     email: `auth-test-${Date.now()}@example.com`,
+    acceptedTerms: true,
     password: 'TestPassword123',
   };
 
@@ -49,6 +55,7 @@ describe('Auth Controller', () => {
     it('deve registrar um novo usuário', async () => {
       const response = await request(app)
         .post(`${BASE_URL}/auth/register`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send(testUser)
         .expect(201);
 
@@ -60,6 +67,7 @@ describe('Auth Controller', () => {
     it('deve falhar com email duplicado', async () => {
       await request(app)
         .post(`${BASE_URL}/auth/register`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send(testUser)
         .expect(409);
     });
@@ -67,6 +75,7 @@ describe('Auth Controller', () => {
     it('deve falhar com dados inválidos', async () => {
       await request(app)
         .post(`${BASE_URL}/auth/register`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({ name: 'Test' })
         .expect(400);
     });
@@ -76,6 +85,7 @@ describe('Auth Controller', () => {
     it('deve fazer login com credenciais válidas', async () => {
       const response = await request(app)
         .post(`${BASE_URL}/auth/login`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({
           email: testUser.email,
           password: testUser.password,
@@ -89,6 +99,7 @@ describe('Auth Controller', () => {
     it('deve falhar com senha incorreta', async () => {
       await request(app)
         .post(`${BASE_URL}/auth/login`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({
           email: testUser.email,
           password: 'WrongPassword123',
@@ -99,6 +110,7 @@ describe('Auth Controller', () => {
     it('deve falhar com usuário inexistente', async () => {
       await request(app)
         .post(`${BASE_URL}/auth/login`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({
           email: 'nonexistent@example.com',
           password: 'TestPassword123',
@@ -111,6 +123,7 @@ describe('Auth Controller', () => {
     it('deve renovar tokens com refresh token válido', async () => {
       const loginResponse = await request(app)
         .post(`${BASE_URL}/auth/login`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({
           email: testUser.email,
           password: testUser.password,
@@ -121,6 +134,7 @@ describe('Auth Controller', () => {
       const cookie = cookies.find((c) => c.startsWith('refreshToken='))?.split(';')[0];
       const response = await request(app)
         .post(`${BASE_URL}/auth/refresh`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .set('Cookie', cookie ?? '')
         .send({})
         .expect(200);
@@ -136,6 +150,7 @@ describe('Auth Controller', () => {
       // Primeira rotacao: valida e emite novo par de tokens
       const firstRotate = await request(app)
         .post(`${BASE_URL}/auth/refresh`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({ refreshToken })
         .expect(200);
 
@@ -148,18 +163,21 @@ describe('Auth Controller', () => {
       // Tentativa de reuso do token antigo (ja rotacionado): deve falhar com 401
       await request(app)
         .post(`${BASE_URL}/auth/refresh`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({ refreshToken })
         .expect(401);
 
       // O token antigo deve estar revogado: nao deve conseguir renovar com ele
       await request(app)
         .post(`${BASE_URL}/auth/refresh`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({ refreshToken })
         .expect(401);
 
       // Reuso detectado revoga TODAS as sessões do usuário (inclusive a nova)
       await request(app)
         .post(`${BASE_URL}/auth/refresh`)
+        .set('X-Requested-With', 'XMLHttpRequest')
         .send({ refreshToken: newRefreshToken })
         .expect(401);
     });

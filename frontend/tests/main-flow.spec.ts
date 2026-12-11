@@ -53,9 +53,15 @@ test.describe('FinControl - Fluxo Crítico de Autenticação e Conta', () => {
       await expect(page.getByText('Atenção: Ação Irreversível')).toBeVisible();
     });
 
-    // 6) Confirmar exclusão no modal
+    // 6) Confirmar exclusão no modal (reautenticação: exige a senha atual;
+    // o botão só habilita depois de preenchê-la). A conta recém-criada
+    // ainda não verificou o e-mail, mas isso não bloqueia a exclusão.
     await test.step('Confirmar exclusão de conta no modal', async () => {
-      await page.getByRole('button', { name: 'Excluir Minha Conta', exact: true }).click();
+      const confirmButton = page.getByRole('button', { name: 'Excluir Minha Conta', exact: true });
+      await expect(confirmButton).toBeDisabled();
+      await page.getByLabel('Confirme sua senha atual para excluir a conta').fill(password);
+      await expect(confirmButton).toBeEnabled();
+      await confirmButton.click();
       await expect(page).toHaveURL('/login');
     });
   });

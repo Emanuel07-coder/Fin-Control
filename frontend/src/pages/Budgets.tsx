@@ -14,6 +14,7 @@ import { motion } from 'framer-motion';
 import { BudgetFormData, formatCurrency, formatMonth, getCurrentMonth, Budget } from '../types';
 import { useForm } from 'react-hook-form';
 import { CategoryIcon } from './Categories';
+import { getApiErrorMessage } from '../lib/apiError';
 
 // Obter lista de meses para seleção
 const getMonthOptions = () => {
@@ -58,8 +59,9 @@ const BudgetForm: React.FC<{
     <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
       {/* Categoria */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Categoria</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="budget-category">Categoria</label>
         <select
+          id="budget-category"
           {...register('categoryId', { required: 'Categoria é obrigatória' })}
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
         >
@@ -77,8 +79,9 @@ const BudgetForm: React.FC<{
       
       {/* Mês */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Mês</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="budget-month">Mês</label>
         <select
+          id="budget-month"
           {...register('month', { required: 'Mês é obrigatório' })}
           className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark"
         >
@@ -95,8 +98,9 @@ const BudgetForm: React.FC<{
       
       {/* Valor */}
       <div>
-        <label className="block text-sm text-paper-dark/60 mb-2">Valor Limite (R$)</label>
+        <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="budget-amount">Valor Limite (R$)</label>
         <Input
+          id="budget-amount"
           type="number"
           step="0.01"
           placeholder="0,00"
@@ -132,6 +136,7 @@ const Budgets: React.FC = () => {
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
   const [page, setPage] = useState(1);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   
   const { data, isLoading, error } = useBudgets(page, 20);
   const budgets = data?.budgets;
@@ -150,12 +155,13 @@ const Budgets: React.FC = () => {
   };
   
   const handleCreateOrUpdate = async (data: BudgetFormData) => {
+    setMutationError(null);
     try {
       await upsertMutation.mutateAsync(data);
       setIsModalOpen(false);
       setEditingBudget(null);
     } catch (err) {
-      console.error('Erro ao salvar orçamento:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível salvar o orçamento.'));
     }
   };
   
@@ -163,11 +169,12 @@ const Budgets: React.FC = () => {
 
   const confirmDelete = async () => {
     if (!pendingDeleteId) return;
+    setMutationError(null);
     try {
       await deleteMutation.mutateAsync(pendingDeleteId);
       setPendingDeleteId(null);
     } catch (err) {
-      console.error('Erro ao excluir:', err);
+      setMutationError(getApiErrorMessage(err, 'Não foi possível excluir o orçamento.'));
     }
   };
 
@@ -395,6 +402,9 @@ const Budgets: React.FC = () => {
         onClose={() => { setIsModalOpen(false); setEditingBudget(null); }}
         title={editingBudget ? 'Editar Orçamento' : 'Novo Orçamento'}
       >
+        {mutationError && (
+          <div className="mb-4"><Alert variant="danger" title="Erro">{mutationError}</Alert></div>
+        )}
         <BudgetForm
           key={editingBudget ? editingBudget.id : 'new'}
           initialData={editingBudget || undefined}
@@ -409,6 +419,7 @@ const Budgets: React.FC = () => {
         title="Excluir este orçamento"
         message="Tem certeza que deseja excluir este orçamento? Esta ação não pode ser desfeita."
         isLoading={deleteMutation.isPending}
+        error={mutationError}
         onConfirm={confirmDelete}
         onCancel={() => setPendingDeleteId(null)}
       />

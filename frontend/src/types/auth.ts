@@ -20,7 +20,6 @@ export const refreshSchemaClient = z.object({
 export const profileSchemaClient = z.object({
   name: z.string().min(2).max(100).optional(),
   currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
-  darkMode: z.boolean().optional(),
 });
 
 export const changePasswordSchemaClient = z.object({
@@ -40,7 +39,7 @@ export interface User {
   name: string;
   email: string;
   currency: 'BRL' | 'USD' | 'EUR';
-  darkMode: boolean;
+  mfaEnabled?: boolean;
 }
 
 export interface AuthResponse {

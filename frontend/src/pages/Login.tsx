@@ -1,11 +1,12 @@
-import React from "react";
+import React, { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useAuth } from "../context/AuthContext";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { Mail, Lock, Loader2 } from "lucide-react";
+import { Mail, Lock, Loader2, KeyRound } from "lucide-react";
+import { isMfaRequiredError } from "../lib/apiError";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 
@@ -26,15 +27,21 @@ const Login: React.FC = () => {
     resolver: zodResolver(loginSchema),
   });
 
+  const [needsTotp, setNeedsTotp] = useState(false);
+  const [totpCode, setTotpCode] = useState("");
+  const totpInputRef = useRef<HTMLInputElement>(null);
+
   const onSubmit = async (data: LoginInput) => {
     try {
-      await login(data.email, data.password);
-    } catch {
-      // Erro já é capturado no AuthContext e exibido via `error`
-      // O bloco finally do AuthContext já reseta isLoading para false
-    } finally {
-      // Garantia adicional: isLoading é gerenciado pelo AuthContext,
-      // mas este finally serve como rede de segurança para o botão.
+      await login(data.email, data.password, needsTotp ? totpCode.trim() : undefined);
+    } catch (err) {
+      // MFA ativo: o backend responde 401 MFA_REQUIRED sem o código;
+      // revela o campo TOTP e reenvia no próximo submit.
+      if (isMfaRequiredError(err)) {
+        setNeedsTotp(true);
+        requestAnimationFrame(() => totpInputRef.current?.focus());
+      }
+      // Demais erros já são capturados no AuthContext e exibidos via `error`.
     }
   };
 
@@ -155,6 +162,38 @@ const Login: React.FC = () => {
               )}
             </motion.div>
 
+            {/* Código TOTP (só quando o backend exige MFA) */}
+            {needsTotp && (
+              <motion.div variants={itemVariants}>
+                <label htmlFor="totpCode" className="label-uppercase mb-2 block">
+                  Código do autenticador (MFA)
+                </label>
+                <div className="relative">
+                  <KeyRound
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-paper-dark/40"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <Input
+                    id="totpCode"
+                    ref={totpInputRef}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    className="pl-10"
+                    placeholder="000000"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs text-paper-dark/60">
+                  Sua conta tem autenticação em dois fatores. Informe o código de
+                  6 dígitos do aplicativo autenticador e clique em Entrar novamente.
+                </p>
+              </motion.div>
+            )}
+
             <div className="text-right">
               <Link to="/forgot-password" className="text-sm text-gold-accent hover:text-gold-light transition-colors font-medium">
                 Esqueci minha senha
@@ -167,7 +206,7 @@ const Login: React.FC = () => {
                 type="submit"
                 variant="primary"
                 className="w-full"
-                disabled={isLoading}
+                disabled={isLoading || (needsTotp && totpCode.length !== 6)}
               >
                 {isLoading ? (
                   <motion.div

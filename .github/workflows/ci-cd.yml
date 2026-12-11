@@ -7,6 +7,17 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Token do GITHUB_TOKEN só leitura: nenhum job (incl. deploys via
+# Render/Vercel com secrets próprios) escreve no repositório.
+permissions:
+  contents: read
+
+# Uma execução por ref; PRs/branches cancelam a anterior, mas um push
+# na main nunca é cancelado no meio (deploy em andamento termina).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   NODE_VERSION: '22'
   POSTGRES_USER: postgres

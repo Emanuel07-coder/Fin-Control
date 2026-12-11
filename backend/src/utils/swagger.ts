@@ -44,9 +44,21 @@ swaggerSpec.paths = swaggerSpec.paths || {};
 swaggerSpec.paths['/api/auth/me'] = {
   delete: {
     tags: ['Autenticação'],
-    summary: 'Excluir conta do usuário',
-    description: 'Exclui a conta do usuário autenticado e todos os seus dados associados (refresh_tokens, categorias, transações e orçamentos) conforme LGPD.',
+    summary: 'Excluir conta do usuário (requer senha atual)',
+    description: 'Exclui a conta do usuário autenticado e todos os seus dados associados conforme LGPD. Reautenticação obrigatória: envie a senha atual no corpo { password }. Senha ausente/incorreta retorna 401 com code REAUTH_REQUIRED.',
     security: [{ bearerAuth: [] }],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['password'],
+            properties: { password: { type: 'string', format: 'password' } },
+          },
+        },
+      },
+    },
     responses: {
       '200': {
         description: 'Conta excluída com sucesso.',
@@ -100,13 +112,25 @@ swaggerSpec.paths['/api/auth/me'] = {
   },
 };
 
-// Adicionar documentação manual do endpoint GET /api/user/me/export (LGPD - Portabilidade de Dados)
+// Adicionar documentação manual do endpoint POST /api/user/me/export (LGPD - Portabilidade de Dados)
 swaggerSpec.paths['/api/user/me/export'] = {
-  get: {
+  post: {
     tags: ['Autenticação'],
-    summary: 'Exportar todos os dados do usuário (Portabilidade LGPD)',
-    description: 'Exporta todos os dados pessoais do usuário autenticado em formato JSON, incluindo perfil, categorias, transações e orçamentos, conforme o direito à portabilidade de dados da LGPD.',
+    summary: 'Exportar todos os dados do usuário (Portabilidade LGPD, requer senha atual)',
+    description: 'Exporta todos os dados pessoais do usuário autenticado em formato JSON. Reautenticação obrigatória: senha atual no corpo { password } (401 REAUTH_REQUIRED se ausente/incorreta). POST /api/user/export segue o mesmo padrão com { password, format?, startDate?, endDate? }.',
     security: [{ bearerAuth: [] }],
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            required: ['password'],
+            properties: { password: { type: 'string', format: 'password' } },
+          },
+        },
+      },
+    },
     responses: {
       '200': {
         description: 'Dados exportados com sucesso em formato JSON.',
@@ -232,6 +256,35 @@ swaggerSpec.paths['/api/user/me/export'] = {
         },
       },
     },
+  },
+};
+
+// MFA TOTP opcional
+swaggerSpec.paths['/api/auth/mfa/setup'] = {
+  post: {
+    tags: ['Autenticação'],
+    summary: 'Iniciar ativação do MFA TOTP (requer senha atual)',
+    description: 'Corpo { password }. Retorna { secret, otpauthUri } para o app autenticador. Confirme com POST /api/auth/mfa/confirm { code }. Com MFA ativo, o login sem totpCode retorna 401 code MFA_REQUIRED; repita o login com totpCode.',
+    security: [{ bearerAuth: [] }],
+    responses: { '200': { description: 'Segredo gerado (pendente de confirmação).' }, '401': { description: 'Senha incorreta (REAUTH_REQUIRED).' }, '409': { description: 'MFA já ativo.' } },
+  },
+};
+swaggerSpec.paths['/api/auth/mfa/confirm'] = {
+  post: {
+    tags: ['Autenticação'],
+    summary: 'Confirmar ativação do MFA TOTP',
+    description: 'Corpo { code } com o código de 6 dígitos do autenticador.',
+    security: [{ bearerAuth: [] }],
+    responses: { '200': { description: 'MFA ativado.' }, '401': { description: 'Código inválido (MFA_INVALID).' } },
+  },
+};
+swaggerSpec.paths['/api/auth/mfa/disable'] = {
+  post: {
+    tags: ['Autenticação'],
+    summary: 'Desativar MFA TOTP (requer senha atual + código)',
+    description: 'Corpo { password, code }.',
+    security: [{ bearerAuth: [] }],
+    responses: { '200': { description: 'MFA desativado.' }, '401': { description: 'Senha ou código inválidos.' } },
   },
 };
 

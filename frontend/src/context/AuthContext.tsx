@@ -3,13 +3,14 @@ import api, { setTokens, setCsrfToken, refreshSession } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { useThemeStore } from '../store/themeStore';
+import { getApiErrorMessage, isMfaRequiredError } from '../lib/apiError';
 
 interface User {
   id: string;
   name: string;
   email: string;
   currency: string;
-  darkMode: boolean;
+  mfaEnabled?: boolean;
   emailVerifiedAt?: string | null;
   createdAt: string;
 }
@@ -19,10 +20,10 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totpCode?: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
-  deleteAccount: () => Promise<void>;
+  deleteAccount: (password: string) => Promise<void>;
   updateUser: (user: User) => void;
 }
 
@@ -58,11 +59,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     initAuth();
   }, [setCurrency]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, totpCode?: string) => {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await api.post('/auth/login', { email, password });
+      const response = await api.post('/auth/login', {
+        email,
+        password,
+        ...(totpCode ? { totpCode } : {}),
+      });
       
       const responseData = response.data as { data?: { tokens?: { accessToken?: string }; accessToken?: string; csrfToken?: string; user?: User }; csrfToken?: string };
       const data = responseData?.data;
@@ -83,9 +88,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       navigate('/dashboard');
     } catch (err) {
-      const message = err instanceof AxiosError
-        ? (err.response?.data?.error || 'Erro ao fazer login')
-        : (err instanceof Error ? err.message : 'Erro ao fazer login');
+      const message = isMfaRequiredError(err)
+        ? 'Informe o código do aplicativo autenticador para concluir o login.'
+        : getApiErrorMessage(err, err instanceof Error ? err.message : 'Erro ao fazer login');
       setError(message);
       throw err;
     } finally {
@@ -138,10 +143,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, [navigate]);
 
-  const deleteAccount = useCallback(async () => {
+  const deleteAccount = useCallback(async (password: string) => {
     // Erros são propagados: a interface só mostra sucesso se a conta
     // tiver sido realmente excluída no servidor.
-    await api.delete('/auth/me');
+    // Reautenticação: o backend exige a senha atual no corpo.
+    await api.delete('/auth/me', { data: { password } });
     setTokens(null);
     setCsrfToken(null);
     setUser(null);

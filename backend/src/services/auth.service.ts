@@ -21,7 +21,12 @@ import {
   ForgotPasswordInput,
   ResetPasswordInput,
   VerifyEmailInput,
+  currentPasswordSchema,
 } from '../utils/schemas';
+import { normalizeEmail } from '../utils/emailAddress';
+import { loginThrottle, forgotPasswordLimiter } from '../utils/antiAbuse';
+import { decryptTotpSecret, verifyTotpCode } from '../utils/totp';
+import { assertCurrentPassword } from '../utils/reauth';
 import { generateAuthToken, hashAuthToken, AUTH_TOKEN_TTL_MS, AuthTokenType } from '../utils/authToken';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/email';
 import {
@@ -55,9 +60,22 @@ const getRefreshTokenFromRequest = (req: Request): string | null => {
   return bodyToken || null;
 };
 
+/** Remove segredos do usuário e expõe só mfaEnabled para o frontend. */
+export const toSafeUser = <T extends Record<string, unknown>>(user: T) => {
+  const {
+    passwordHash: _passwordHash,
+    totpSecretEncrypted: _totpSecretEncrypted,
+    totpLastUsedCounter: _totpLastUsedCounter,
+    totpEnabledAt,
+    ...rest
+  } = user as Record<string, unknown>;
+  return { ...rest, mfaEnabled: Boolean(totpEnabledAt) };
+};
+
 export const registerService = async (req: AuthRequest, res: Response) => {
   const validated = registerSchema.parse(req.body);
-  const { name, email, password, currency } = validated as RegisterInput;
+  const { name, password, currency } = validated as RegisterInput;
+  const email = normalizeEmail((validated as RegisterInput).email);
 
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) throw new AppError('Email já registrado', 409);
@@ -99,13 +117,61 @@ export const registerService = async (req: AuthRequest, res: Response) => {
 
 export const loginService = async (req: AuthRequest, res: Response) => {
   const validated = loginSchema.parse(req.body);
-  const { email, password } = validated as LoginInput;
+  const { password, totpCode } = validated as LoginInput;
+  const email = normalizeEmail((validated as LoginInput).email);
+
+  // Trava progressiva por conta (além do rate limit por IP): vale também
+  // para e-mail inexistente, para não virar oráculo de enumeração.
+  const retryAfterSeconds = loginThrottle.retryAfterSeconds(email);
+  if (retryAfterSeconds !== null) {
+    throw new AppError(
+      'Muitas tentativas de login. Aguarde alguns instantes e tente novamente.',
+      429,
+      'LOGIN_LOCKED',
+      { retryAfterSeconds },
+    );
+  }
 
   const user = await prisma.user.findUnique({ where: { email } });
   // Sempre compara com um hash (real ou descartável) e usa a mesma mensagem,
   // para não revelar se o e-mail existe.
   const isPasswordValid = await comparePassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-  if (!user || !isPasswordValid) throw new AppError('Credenciais inválidas', 401);
+  if (!user || !isPasswordValid) {
+    loginThrottle.recordFailure(email);
+    throw new AppError('Credenciais inválidas', 401);
+  }
+
+  // MFA TOTP opcional: senha certa + MFA ativo sem código -> desafio
+  // (401 MFA_REQUIRED, sem sessão e sem contar como falha de senha).
+  // O frontend pede o código e repete o login com totpCode.
+  if (user.totpEnabledAt && user.totpSecretEncrypted) {
+    if (!totpCode) {
+      throw new AppError(
+        'Informe o código de autenticação em duas etapas.',
+        401,
+        'MFA_REQUIRED',
+      );
+    }
+    let acceptedCounter: number | null = null;
+    try {
+      acceptedCounter = verifyTotpCode(decryptTotpSecret(user.totpSecretEncrypted), totpCode, {
+        lastUsedCounter: user.totpLastUsedCounter,
+      });
+    } catch {
+      acceptedCounter = null;
+    }
+    if (acceptedCounter === null) {
+      loginThrottle.recordFailure(email);
+      throw new AppError('Código de autenticação inválido.', 401, 'MFA_INVALID');
+    }
+    // Anti-replay: o mesmo código (contador) não entra duas vezes.
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { totpLastUsedCounter: acceptedCounter },
+    });
+  }
+
+  loginThrottle.recordSuccess(email);
 
   // Sessões múltiplas: um novo login NÃO derruba os outros dispositivos.
   // Apenas tokens já expirados são limpos oportunisticamente.
@@ -124,7 +190,7 @@ export const loginService = async (req: AuthRequest, res: Response) => {
 
   setAuthCookies(res, { accessToken, refreshToken, csrfToken });
 
-  const { passwordHash, ...safeUser } = user;
+  const safeUser = toSafeUser(user);
   return {
     message: 'Login realizado com sucesso',
     data: { user: safeUser, tokens: { accessToken }, csrfToken },
@@ -192,12 +258,12 @@ export const getProfileService = async (req: AuthRequest, _res: Response) => {
 
   const user = await prisma.user.findUnique({
     where: { id: req.user.userId },
-    select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
+    select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, totpEnabledAt: true, createdAt: true },
   });
 
   if (!user) throw new AppError('Usuário não encontrado', 404);
 
-  return { message: 'Perfil carregado', data: user };
+  return { message: 'Perfil carregado', data: toSafeUser(user) };
 };
 
 export const updateProfileService = async (req: AuthRequest, _res: Response) => {
@@ -211,7 +277,7 @@ export const updateProfileService = async (req: AuthRequest, _res: Response) => 
     });
 
     invalidateUserCache(req.user.userId);
-    const { passwordHash, ...safeUser } = user;
+    const safeUser = toSafeUser(user);
 
     return { message: 'Perfil atualizado', data: safeUser };
   } catch (error: any) {
@@ -249,6 +315,10 @@ export const changePasswordService = async (req: AuthRequest, res: Response) => 
 export const deleteAccountService = async (req: AuthRequest, res: Response) => {
   if (!req.user) throw new AppError('Usuário não autenticado', 401);
 
+  // Ação irreversível: exige a senha atual no corpo { password }.
+  const { password } = currentPasswordSchema.parse(req.body ?? {});
+  await assertCurrentPassword(req.user.userId, password);
+
   const userId = req.user.userId;
 
   // Revoga todas as sessões (refresh tokens) do usuário
@@ -274,37 +344,63 @@ export const deleteAccountService = async (req: AuthRequest, res: Response) => {
 /**
  * Emite um token de uso único (verificação/reset). Invalida os anteriores
  * não usados do mesmo tipo e guarda só o hash SHA-256 no banco.
+ * Invalidação + criação na mesma transação.
  */
 export const issueAuthToken = async (userId: string, type: AuthTokenType): Promise<string> => {
   const token = generateAuthToken();
-  await prisma.authToken.updateMany({
-    where: { userId, type, usedAt: null },
-    data: { usedAt: new Date() },
-  });
-  await prisma.authToken.create({
-    data: {
-      userId,
-      type,
-      tokenHash: hashAuthToken(token),
-      expiresAt: new Date(Date.now() + AUTH_TOKEN_TTL_MS[type]),
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.authToken.updateMany({
+      where: { userId, type, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    await tx.authToken.create({
+      data: {
+        userId,
+        type,
+        tokenHash: hashAuthToken(token),
+        expiresAt: new Date(Date.now() + AUTH_TOKEN_TTL_MS[type]),
+      },
+    });
   });
   return token;
 };
 
-/** Valida e consome um token; retorna o userId ou lança AppError 400. */
-export const consumeAuthToken = async (token: string, type: AuthTokenType): Promise<string> => {
+/**
+ * Valida e consome um token de forma atômica: o consumo é um UPDATE
+ * condicional (usedAt IS NULL) dentro da mesma transação da ação
+ * (trocar senha/marcar verificado). Duas requisições simultâneas com o
+ * mesmo link: só uma vê count=1; a outra recebe o erro de link inválido
+ * e a ação dela sofre rollback. Retorna o userId.
+ */
+export const consumeAuthToken = async (
+  token: string,
+  type: AuthTokenType,
+  action?: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0], userId: string) => Promise<void>,
+): Promise<string> => {
   const record = await prisma.authToken.findUnique({ where: { tokenHash: hashAuthToken(token) } });
   if (!record || record.type !== type || record.usedAt || record.expiresAt < new Date()) {
     throw new AppError('Link inválido ou expirado. Solicite um novo.', 400);
   }
-  await prisma.authToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+  await prisma.$transaction(async (tx) => {
+    const consumed = await tx.authToken.updateMany({
+      where: { id: record.id, usedAt: null },
+      data: { usedAt: new Date() },
+    });
+    if (consumed.count !== 1) {
+      throw new AppError('Link inválido ou expirado. Solicite um novo.', 400);
+    }
+    if (action) await action(tx, record.userId);
+  });
   return record.userId;
 };
 
 export const forgotPasswordService = async (req: AuthRequest, _res: Response) => {
-  const { email } = forgotPasswordSchema.parse(req.body) as ForgotPasswordInput;
-  const user = await prisma.user.findUnique({ where: { email } });
+  const parsed = forgotPasswordSchema.parse(req.body) as ForgotPasswordInput;
+  const email = normalizeEmail(parsed.email);
+  // Limite por e-mail (3/hora): acima disso não envia nada, mas a resposta
+  // continua a mesma mensagem genérica (anti-enumeração e anti-spam).
+  const withinLimit = forgotPasswordLimiter.tryConsume(email);
+  const user = withinLimit ? await prisma.user.findUnique({ where: { email } }) : null;
   if (user) {
     try {
       const token = await issueAuthToken(user.id, 'PASSWORD_RESET');
@@ -319,19 +415,23 @@ export const forgotPasswordService = async (req: AuthRequest, _res: Response) =>
 
 export const resetPasswordService = async (req: AuthRequest, res: Response) => {
   const { token, password } = resetPasswordSchema.parse(req.body) as ResetPasswordInput;
-  const userId = await consumeAuthToken(token, 'PASSWORD_RESET');
+  // Hash fora da transação (bcrypt é lento; não segurar a transação aberta).
   const passwordHash = await hashPassword(password);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  const userId = await consumeAuthToken(token, 'PASSWORD_RESET', async (tx, uid) => {
+    await tx.user.update({ where: { id: uid }, data: { passwordHash } });
+    // Revoga as sessões na mesma transação do consumo do token.
+    await tx.refreshToken.deleteMany({ where: { userId: uid } });
+  });
   invalidateUserCache(userId);
-  await revokeUserSessions(userId);
   clearAuthCookies(res);
   return { message: 'Senha redefinida com sucesso. Faça login novamente.' };
 };
 
 export const verifyEmailService = async (req: AuthRequest, _res: Response) => {
   const { token } = verifyEmailSchema.parse(req.body) as VerifyEmailInput;
-  const userId = await consumeAuthToken(token, 'EMAIL_VERIFICATION');
-  await prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
+  const userId = await consumeAuthToken(token, 'EMAIL_VERIFICATION', async (tx, uid) => {
+    await tx.user.update({ where: { id: uid }, data: { emailVerifiedAt: new Date() } });
+  });
   invalidateUserCache(userId);
   return { message: 'E-mail verificado com sucesso.' };
 };

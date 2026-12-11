@@ -4,8 +4,11 @@ import { AppError } from '../utils/AppError';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 // Login/cadastro não têm sessão prévia; refresh é o bootstrap da sessão após
-// recarregar a página (o frontend ainda não conhece o token CSRF) e exige
-// header customizado, o que já dispara preflight CORS em origem cruzada.
+// recarregar a página (o frontend ainda não conhece o token CSRF).
+// Essas rotas são isentas do token CSRF, mas NÃO de proteção: exigem o
+// header customizado X-Requested-With. Um formulário cross-site simples não
+// consegue enviá-lo (dispararia preflight CORS, que só origens permitidas
+// passam), o que fecha o CSRF de login/refresh/forgot/reset/verify.
 const EXEMPT_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/register',
@@ -28,7 +31,16 @@ export const parseCookies = (req: Request): Record<string, string> => {
 };
 
 export const csrfProtection = (req: Request, _res: Response, next: NextFunction): void => {
-  if (SAFE_METHODS.has(req.method) || EXEMPT_PATHS.has(req.path)) return next();
+  if (SAFE_METHODS.has(req.method)) return next();
+  if (EXEMPT_PATHS.has(req.path)) {
+    const requestedWith = req.headers['x-requested-with'];
+    if (typeof requestedWith !== 'string' || requestedWith.trim().length === 0) {
+      return next(
+        new AppError('Header X-Requested-With obrigatório nesta rota', 403, 'CSRF_HEADER_REQUIRED'),
+      );
+    }
+    return next();
+  }
   const cookies = parseCookies(req);
   // Requisições puramente Bearer, sem cookies de sessão, não são alvo de CSRF.
   if (!cookies.refreshToken && !cookies.csrfToken) return next();

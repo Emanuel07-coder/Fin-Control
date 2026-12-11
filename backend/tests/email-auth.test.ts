@@ -25,15 +25,19 @@ interface TokenRecord {
 
 const store = vi.hoisted(() => ({ tokens: [] as TokenRecord[], seq: 0 }));
 
-vi.mock('../src/config/database', () => ({
-  default: {
+vi.mock('../src/config/database', () => {
+  const mock: Record<string, unknown> = {
+    $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(mock)),
     user: { findUnique: vi.fn(), update: vi.fn() },
-    refreshToken: { deleteMany: vi.fn(), create: vi.fn() },
+    refreshToken: { deleteMany: vi.fn(async () => ({ count: 0 })), create: vi.fn() },
     authToken: {
-      updateMany: vi.fn(async ({ where, data }: { where: { userId: string; type: string; usedAt: Date | null }; data: { usedAt: Date } }) => {
+      updateMany: vi.fn(async ({ where, data }: { where: { id?: string; userId?: string; type?: string; usedAt: Date | null }; data: { usedAt: Date } }) => {
         let count = 0;
         for (const t of store.tokens) {
-          if (t.userId === where.userId && t.type === where.type && t.usedAt === where.usedAt) {
+          const matches = where.id
+            ? t.id === where.id && t.usedAt === where.usedAt
+            : t.userId === where.userId && t.type === where.type && t.usedAt === where.usedAt;
+          if (matches) {
             t.usedAt = data.usedAt;
             count++;
           }
@@ -54,8 +58,9 @@ vi.mock('../src/config/database', () => ({
         return record;
       }),
     },
-  },
-}));
+  };
+  return { default: mock };
+});
 vi.mock('../src/utils/email', () => ({
   sendVerificationEmail: vi.fn(async () => true),
   sendPasswordResetEmail: vi.fn(async () => true),
@@ -151,7 +156,7 @@ describe('auth tokens (verificação/reset)', () => {
       where: { id: 'user-1' },
       data: { passwordHash: 'new-hash' },
     });
-    expect(revokeAllRefreshTokens).toHaveBeenCalledWith('user-1');
+    expect(revokeAllRefreshTokens).not.toHaveBeenCalled();
     expect(mockRes.clearCookie).toHaveBeenCalled();
     await expect(
       resetPasswordService(req({ token, password: 'outra-senha-123' }), mockRes)

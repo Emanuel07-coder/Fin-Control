@@ -1,0 +1,23 @@
+# Banco local de desenvolvimento/teste do Fin-Control.
+# Uso: docker compose up -d  (ou `npm run setup` na raiz, que faz tudo)
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: fincontrol-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fincontrol
+      POSTGRES_PASSWORD: fincontrol_dev
+      POSTGRES_DB: fincontrol_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - fincontrol-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fincontrol -d fincontrol_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  fincontrol-db-data:

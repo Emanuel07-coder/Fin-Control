@@ -15,6 +15,7 @@ import {
   suggestCategory,
 } from '../lib/statementImport';
 import { useQueryClient } from '@tanstack/react-query';
+import { getApiErrorMessage } from '../lib/apiError';
 
 interface PreviewRow extends ImportedTransaction {
   categoryId: string;
@@ -116,8 +117,8 @@ const ImportStatement: React.FC = () => {
           (skipped > 0 ? `, ${skipped} duplicada(s) ignorada(s).` : '.'),
       );
       setRows([]);
-    } catch {
-      setError('Erro ao salvar a importação. Tente novamente.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Erro ao salvar a importação. Tente novamente.'));
     } finally {
       setIsSaving(false);
     }
@@ -153,12 +154,13 @@ const ImportStatement: React.FC = () => {
         )}
 
         <div className="card-premium p-6 flex flex-col md:flex-row md:items-center gap-4">
-          <label className="flex items-center gap-2 cursor-pointer">
+          <label className="flex items-center gap-2 cursor-pointer" htmlFor="import-file">
             <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg btn-premium text-sm font-medium">
               <FileUp className="w-4 h-4" />
               Escolher arquivo OFX/CSV
             </span>
             <input
+              id="import-file"
               type="file"
               accept=".ofx,.csv,text/csv"
               className="hidden"
@@ -170,8 +172,8 @@ const ImportStatement: React.FC = () => {
           </label>
           {fileName && <span className="text-sm text-paper-dark/60">{fileName}</span>}
           <div className="md:ml-auto flex items-center gap-2">
-            <label className="text-sm text-paper-dark/60">Conta</label>
-            <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={selectClass}>
+            <label className="text-sm text-paper-dark/60" htmlFor="import-account">Conta</label>
+            <select id="import-account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={selectClass}>
               <option value="">Sem conta</option>
               {accounts?.map((account) => (
                 <option key={account.id} value={account.id}>

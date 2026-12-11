@@ -16,6 +16,11 @@ model User {
   currency      String   @default("BRL")
   darkMode      Boolean  @default(false)
   emailVerifiedAt DateTime?
+  // MFA TOTP opcional: segredo cifrado (AES-256-GCM), nunca em claro.
+  // totpEnabledAt null = MFA desligado (ou setup pendente de confirmação).
+  totpSecretEncrypted String?
+  totpEnabledAt       DateTime?
+  totpLastUsedCounter Int?
   createdAt     DateTime @default(now())
 
   categories    Category[]
@@ -59,6 +64,8 @@ model Transaction {
   recurrenceIndex   Int?
   accountId         String?
   transferGroupId   String?
+  // Deduplicação de importação (só linhas do lote têm; NULL nas manuais).
+  importFingerprint String?
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -71,6 +78,7 @@ model Transaction {
   @@index([recurrenceGroupId])
   @@index([accountId])
   @@index([transferGroupId])
+  @@unique([userId, importFingerprint])
   @@map("transactions")
 }
 

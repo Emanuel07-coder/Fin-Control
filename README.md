@@ -250,7 +250,20 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    cd Fin-Control
    ```
 
-2. **Configurar variáveis de ambiente**
+2. **Setup em um comando (recomendado)**
+
+   Com Docker e Node 22 (`.nvmrc`) instalados, na raiz do repositório:
+
+   ```bash
+   cp backend/.env.example backend/.env   # ajuste os segredos JWT
+   npm run setup   # sobe o Postgres (docker-compose), instala os dois lados, migra e roda o seed
+   npm run dev:backend    # terminal 1
+   npm run dev:frontend   # terminal 2
+   ```
+
+   Os passos manuais abaixo são o equivalente, para quem não usa Docker.
+
+3. **Configurar variáveis de ambiente**
 
    Copie o arquivo `.env.example` para `.env` no backend e preencha:
 
@@ -264,6 +277,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    ```env
    # Banco de dados
    DATABASE_URL="postgresql://usuario:senha@localhost:5432/fincontrol?schema=public"
+   DIRECT_URL="postgresql://fincontrol:fincontrol_dev@localhost:5432/fincontrol_dev"
 
    # JWT (gere com: openssl rand -base64 64)
    JWT_SECRET="sua-chave-secreta-aqui"
@@ -287,7 +301,7 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    VITE_API_URL="http://localhost:3001/api"
    ```
 
-3. **Instalar dependências**
+4. **Instalar dependências**
 
    ```bash
    # Backend
@@ -299,15 +313,16 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    npm install
    ```
 
-4. **Executar migrações do banco de dados**
+5. **Executar migrações e seed do banco de dados**
 
    ```bash
    cd backend
    npx prisma generate
    npx prisma migrate deploy
+   npm run prisma:seed   # categorias padrão (sem isso o app sobe sem categorias)
    ```
 
-5. **Iniciar a aplicação**
+6. **Iniciar a aplicação**
 
    ```bash
    # Backend (terminal 1)
@@ -319,11 +334,19 @@ Todas as rotas estão sob o prefixo `/api`. Rotas de usuário exigem autenticaç
    npm run dev
    ```
 
-6. **Acessar a aplicação**
+7. **Acessar a aplicação**
 
    - Frontend: http://localhost:5173
    - Backend API: http://localhost:3001
    - Documentação Swagger: http://localhost:3001/api/docs
+
+## Segurança (resumo)
+
+- Escrita de dados exige e-mail verificado; leitura continua liberada.
+- MFA TOTP opcional em Configurações; com MFA ativo, o login pede o código do autenticador.
+- Excluir conta e exportar dados exigem a senha atual (reautenticação).
+- Trava progressiva de login por conta, além do rate limit por IP.
+- Isolamento entre usuários é feito na aplicação (filtro por `userId` em toda consulta); o RLS do banco é defesa complementar — detalhes em `backend/docs/seguranca-rls.md`. Backup/restore e rollback: `backend/docs/runbook-backup.md`.
 
 ## Testes
 
@@ -416,8 +439,8 @@ O backend é hospedado no **Render** como Web Service, com o banco PostgreSQL no
 1. Conecte o repositório GitHub (`Emanuel07-coder/Fin-Control`)
 2. Crie um **Web Service** com:
    - **Root Directory**: `backend`
-   - **Build Command**: `npm ci --include=dev && npm run build`
-     - O `--include=dev` é necessário: TypeScript, `@types/*` e o CLI do Prisma ficam em `devDependencies`, e o Render instala em modo produção por padrão.
+   - **Build Command**: `npm ci && npm run build`
+     - TypeScript, `@types/*` e o CLI do Prisma ficam em `dependencies` justamente para o build funcionar com a instalação de produção do Render, sem `--include=dev`. A configuração também está versionada em `render.yaml`.
    - **Start Command**: `npm start`
      - O script roda `prisma migrate deploy && node dist/server.js`, ou seja, as migrations são aplicadas no start.
    - **Environment**: Node
@@ -436,8 +459,8 @@ O backend é hospedado no **Render** como Web Service, com o banco PostgreSQL no
 - Copie as strings prontas em Supabase → Connect → ORMs/Prisma e substitua a senha.
 
 **Deploy:**
-- Hoje o backend é publicado por **deploy manual** no Render (Manual Deploy → Deploy latest commit).
-- O workflow de CI (`.github/workflows/ci-cd.yml`) tem um job de deploy do backend, mas ele depende de secrets ainda não cadastrados no GitHub (`RENDER_API_KEY`, `RENDER_BACKEND_SERVICE_ID`).
+- Automático pelo CI: merge na `main` com checks verdes dispara o deploy do backend (API do Render) e do frontend (Vercel). Os 5 secrets abaixo já estão cadastrados no GitHub.
+- Deploy manual no Render (Manual Deploy → Deploy latest commit) continua disponível como contingência.
 
 ### Frontend — Vercel
 
@@ -453,8 +476,7 @@ O frontend é hospedado no **Vercel**, no domínio **https://fin-control.me** (`
    - `VITE_API_URL=https://fin-control.onrender.com/api` (URL da API no Render)
 
 **Deploy:**
-- Hoje o frontend é publicado pela **integração Git da Vercel** a cada merge na `main`.
-- O job de deploy do frontend no CI depende de secrets ainda não cadastrados no GitHub (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`).
+- Automático pelo CI a cada merge na `main` (job com Vercel CLI a partir da raiz do repositório, pois o Root Directory do projeto é `frontend`).
 
 ### Secrets do GitHub (Configure em Settings → Secrets and variables → Actions)
 

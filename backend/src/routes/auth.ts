@@ -14,6 +14,10 @@ import {
   resetPassword,
   verifyEmail,
   resendVerification,
+  mfaStatus,
+  mfaSetup,
+  mfaConfirm,
+  mfaDisable,
 } from '../controllers/auth.controller';
 import { asyncHandler } from '../utils/asyncHandler';
 import { authenticateToken } from '../middleware/auth';
@@ -54,5 +58,11 @@ router.get('/profile', authenticateToken, asyncHandler(getProfile));
 router.put('/profile', authenticateToken, asyncHandler(updateProfile));
 router.post('/change-password', authenticateToken, asyncHandler(changePassword));
 router.delete('/me', authenticateToken, asyncHandler(deleteAccount));
+
+// MFA TOTP opcional (setup/confirm/disable exigem reautenticação no serviço)
+router.get('/mfa/status', authenticateToken, asyncHandler(mfaStatus));
+router.post('/mfa/setup', authenticateToken, authLimiter, asyncHandler(mfaSetup));
+router.post('/mfa/confirm', authenticateToken, authLimiter, asyncHandler(mfaConfirm));
+router.post('/mfa/disable', authenticateToken, authLimiter, asyncHandler(mfaDisable));
 
 export default router;

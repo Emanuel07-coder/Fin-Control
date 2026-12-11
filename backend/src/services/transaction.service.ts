@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { assertAccessibleCategory } from './category.service';
 import { occurrenceDate } from '../utils/recurrence';
 import { assertAccessibleAccount } from './account.service';
+import { normalizeDescription, importFingerprintFor } from '../utils/importFingerprint';
 
 const validDate = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Data inválida');
 export const transactionFiltersSchema = z.object({
@@ -88,22 +89,27 @@ export const updateTransactionService = async (
   if (!existing) throw new AppError('Transação não encontrada', 404);
   await assertAccessibleCategory(userId, data.categoryId ?? existing.categoryId, data.type ?? existing.type);
   if (data.accountId) await assertAccessibleAccount(userId, data.accountId);
-  const updated = await prisma.transaction.update({
-    where: { id: transactionId },
-    data: { categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId,
-      description: data.description, date: data.date ? new Date(data.date) : undefined,
-      recurrence: data.recurrence },
-    include: { category: true, account: true },
-  });
-  if (scope === 'series' && existing.recurrenceGroupId) {
-    // Atualiza as ocorrências futuras da série (sem mexer nas datas delas).
-    await prisma.transaction.updateMany({
-      where: { userId, recurrenceGroupId: existing.recurrenceGroupId,
-        recurrenceIndex: { gt: existing.recurrenceIndex ?? 0 } },
-      data: { categoryId: data.categoryId, type: data.type, amount: data.amount,
-        description: data.description },
+  // Item + ocorrências futuras da série na mesma transação: ou atualiza
+  // tudo, ou nada (sem série meio-atualizada se algo falhar no meio).
+  const updated = await prisma.$transaction(async (tx) => {
+    const main = await tx.transaction.update({
+      where: { id: transactionId },
+      data: { categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId,
+        description: data.description, date: data.date ? new Date(data.date) : undefined,
+        recurrence: data.recurrence },
+      include: { category: true, account: true },
     });
-  }
+    if (scope === 'series' && existing.recurrenceGroupId) {
+      // Atualiza as ocorrências futuras da série (sem mexer nas datas delas).
+      await tx.transaction.updateMany({
+        where: { userId, recurrenceGroupId: existing.recurrenceGroupId,
+          recurrenceIndex: { gt: existing.recurrenceIndex ?? 0 } },
+        data: { categoryId: data.categoryId, type: data.type, amount: data.amount,
+          description: data.description },
+      });
+    }
+    return main;
+  });
   return { transaction: updated };
 };
 
@@ -123,13 +129,6 @@ export const deleteTransactionService = async (
   return { id: transactionId };
 };
 
-
-const normalizeDescription = (value?: string | null): string =>
-  (value ?? '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
 
 /**
  * Importação em lote (extrato): valida categoria/conta, pula duplicados
@@ -181,11 +180,21 @@ export const createTransactionsBatchService = async (
       description: tx.description,
       date: new Date(tx.date),
       recurrence: 'NONE',
+      importFingerprint: importFingerprintFor(userId, tx),
     });
   }
 
+  let created = 0;
   if (toCreate.length > 0) {
-    await prisma.transaction.createMany({ data: toCreate });
+    // skipDuplicates + índice único do fingerprint: se outra importação
+    // simultânea inserir a mesma linha entre a checagem acima e aqui,
+    // o banco pula a duplicada em vez de duplicar ou falhar o lote.
+    const result = await prisma.transaction.createMany({
+      data: toCreate,
+      skipDuplicates: true,
+    });
+    created = result.count;
+    skipped += toCreate.length - created;
   }
-  return { created: toCreate.length, skipped, statusCode: 201 };
+  return { created, skipped, statusCode: 201 };
 };
