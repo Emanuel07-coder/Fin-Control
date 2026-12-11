@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from '../utils/AppError';
+import { captureException } from '../utils/sentry';
 
 export const errorHandler = (err: Error, req: Request, res: Response, _next: NextFunction): void => {
   // Log estruturado sem PII: nada de corpo/headers/query; em erro inesperado
@@ -56,6 +57,10 @@ export const errorHandler = (err: Error, req: Request, res: Response, _next: Nex
     res.status(404).json({ error: 'Registro não encontrado.' });
     return;
   }
+
+  // Só erro inesperado (500) vai ao Sentry, se configurado; AppError,
+  // validação e erros conhecidos do Prisma são fluxo esperado.
+  captureException(err, { requestId: req.requestId, method: req.method, path: req.path, status: 500 });
 
   res.status(500).json({
     error: 'Ocorreu um erro interno no servidor. Tente novamente mais tarde.',
