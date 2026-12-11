@@ -23,7 +23,7 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
   if (!userId) throw new AppError('Usuário não autenticado', 401);
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, email: true, currency: true, darkMode: true, createdAt: true },
+    select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
   });
   if (!user) throw new AppError('Usuário não encontrado', 404);
   res.status(200).json({ message: 'Perfil carregado', data: user });
@@ -129,7 +129,7 @@ export const exportUserData = async (req: AuthRequest, res: Response): Promise<v
   const [user, categories, budgets] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, email: true, currency: true, darkMode: true, createdAt: true },
+      select: { id: true, name: true, email: true, currency: true, darkMode: true, emailVerifiedAt: true, createdAt: true },
     }),
     prisma.category.findMany({ where: { userId }, orderBy: { name: 'asc' } }),
     prisma.budget.findMany({ where: { userId }, include: { category: true }, orderBy: { month: 'desc' } }),
