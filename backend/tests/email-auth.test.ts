@@ -59,7 +59,11 @@ vi.mock('../src/config/database', () => {
       }),
     },
   };
-  return { default: mock };
+  return {
+    default: mock,
+    prisma: mock,
+    withRlsTransaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(mock)),
+  };
 });
 vi.mock('../src/utils/email', () => ({
   sendVerificationEmail: vi.fn(async () => true),

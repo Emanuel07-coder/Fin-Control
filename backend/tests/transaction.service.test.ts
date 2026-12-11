@@ -52,6 +52,7 @@ vi.mock('../src/config/database', () => {
   return {
     default: mPrisma,
     prisma: mPrisma,
+    withRlsTransaction: (callback) => mPrisma.$transaction(callback),
   };
 });
 
