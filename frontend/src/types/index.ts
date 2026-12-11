@@ -9,6 +9,7 @@ export interface User {
   email: string;
   currency: string;
   darkMode: boolean;
+  emailVerifiedAt?: string | null;
   createdAt: string;
 }
 
