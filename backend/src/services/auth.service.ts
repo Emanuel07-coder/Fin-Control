@@ -24,7 +24,12 @@ import {
   currentPasswordSchema,
 } from '../utils/schemas';
 import { normalizeEmail } from '../utils/emailAddress';
-import { loginThrottle, forgotPasswordLimiter } from '../utils/antiAbuse';
+import {
+  loginRetryAfterSeconds,
+  recordLoginFailure,
+  recordLoginSuccess,
+  tryConsumeForgotPassword,
+} from '../utils/antiAbuse';
 import { decryptTotpSecret, verifyTotpCode } from '../utils/totp';
 import { assertCurrentPassword } from '../utils/reauth';
 import { generateAuthToken, hashAuthToken, AUTH_TOKEN_TTL_MS, AuthTokenType } from '../utils/authToken';
@@ -122,7 +127,7 @@ export const loginService = async (req: AuthRequest, res: Response) => {
 
   // Trava progressiva por conta (além do rate limit por IP): vale também
   // para e-mail inexistente, para não virar oráculo de enumeração.
-  const retryAfterSeconds = loginThrottle.retryAfterSeconds(email);
+  const retryAfterSeconds = await loginRetryAfterSeconds(email);
   if (retryAfterSeconds !== null) {
     throw new AppError(
       'Muitas tentativas de login. Aguarde alguns instantes e tente novamente.',
@@ -137,7 +142,7 @@ export const loginService = async (req: AuthRequest, res: Response) => {
   // para não revelar se o e-mail existe.
   const isPasswordValid = await comparePassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   if (!user || !isPasswordValid) {
-    loginThrottle.recordFailure(email);
+    await recordLoginFailure(email);
     throw new AppError('Credenciais inválidas', 401);
   }
 
@@ -161,7 +166,7 @@ export const loginService = async (req: AuthRequest, res: Response) => {
       acceptedCounter = null;
     }
     if (acceptedCounter === null) {
-      loginThrottle.recordFailure(email);
+      await recordLoginFailure(email);
       throw new AppError('Código de autenticação inválido.', 401, 'MFA_INVALID');
     }
     // Anti-replay: o mesmo código (contador) não entra duas vezes.
@@ -171,7 +176,7 @@ export const loginService = async (req: AuthRequest, res: Response) => {
     });
   }
 
-  loginThrottle.recordSuccess(email);
+  await recordLoginSuccess(email);
 
   // Sessões múltiplas: um novo login NÃO derruba os outros dispositivos.
   // Apenas tokens já expirados são limpos oportunisticamente.
@@ -399,7 +404,7 @@ export const forgotPasswordService = async (req: AuthRequest, _res: Response) =>
   const email = normalizeEmail(parsed.email);
   // Limite por e-mail (3/hora): acima disso não envia nada, mas a resposta
   // continua a mesma mensagem genérica (anti-enumeração e anti-spam).
-  const withinLimit = forgotPasswordLimiter.tryConsume(email);
+  const withinLimit = await tryConsumeForgotPassword(email);
   const user = withinLimit ? await prisma.user.findUnique({ where: { email } }) : null;
   if (user) {
     try {
