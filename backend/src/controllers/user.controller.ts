@@ -4,7 +4,8 @@ import prisma from '../config/database';
 import { AppError } from '../utils/AppError';
 import PDFDocument from 'pdfkit';
 import { Prisma } from '@prisma/client';
-import { exportQuerySchema } from '../utils/schemas';
+import { exportRequestSchema, currentPasswordSchema } from '../utils/schemas';
+import { assertCurrentPassword } from '../utils/reauth';
 
 const formatCurrency = (value: number): string =>
   (value / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -48,7 +49,10 @@ async function* transactionBatches(where: Prisma.TransactionWhereInput): AsyncGe
 export const exportTransactions = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = req.user?.userId;
   if (!userId) throw new AppError('Usuário não autenticado', 401);
-  const { format, startDate: startStr, endDate: endStr } = exportQuerySchema.parse(req.query);
+  // POST com reautenticação: { password, format?, startDate?, endDate? }
+  const { password, format, startDate: startStr, endDate: endStr } =
+    exportRequestSchema.parse(req.body ?? {});
+  await assertCurrentPassword(userId, password);
   const startDate = startStr ? new Date(startStr) : undefined;
   const endDate = endStr ? new Date(endStr) : undefined;
   const where: Prisma.TransactionWhereInput = { userId };
@@ -126,6 +130,9 @@ export const exportTransactions = async (req: AuthRequest, res: Response): Promi
 export const exportUserData = async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = req.user?.userId;
   if (!userId) throw new AppError('Usuário não autenticado', 401);
+  // POST com reautenticação: { password }
+  const { password } = currentPasswordSchema.parse(req.body ?? {});
+  await assertCurrentPassword(userId, password);
   const [user, categories, budgets] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },

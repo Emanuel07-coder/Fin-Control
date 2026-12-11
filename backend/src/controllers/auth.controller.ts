@@ -15,6 +15,12 @@ import {
   verifyEmailService,
   resendVerificationService,
 } from '../services/auth.service';
+import {
+  mfaStatusService,
+  mfaSetupService,
+  mfaConfirmService,
+  mfaDisableService,
+} from '../services/mfa.service';
 
 export const register = async (req: AuthRequest, res: Response): Promise<void> => {
   const result = await registerService(req, res);
@@ -77,5 +83,25 @@ export const verifyEmail = async (req: AuthRequest, res: Response): Promise<void
 
 export const resendVerification = async (req: AuthRequest, res: Response): Promise<void> => {
   const result = await resendVerificationService(req, res);
+  res.status(200).json(result);
+};
+
+export const mfaStatus = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await mfaStatusService(req, res);
+  res.status(200).json(result);
+};
+
+export const mfaSetup = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await mfaSetupService(req, res);
+  res.status(200).json(result);
+};
+
+export const mfaConfirm = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await mfaConfirmService(req, res);
+  res.status(200).json(result);
+};
+
+export const mfaDisable = async (req: AuthRequest, res: Response): Promise<void> => {
+  const result = await mfaDisableService(req, res);
   res.status(200).json(result);
 };
