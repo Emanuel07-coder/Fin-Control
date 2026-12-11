@@ -7,6 +7,7 @@ import { Alert } from '../components/ui/alert';
 import api from '../services/api';
 import { useThemeStore, ThemePreference } from '../store/themeStore';
 import { getApiErrorMessage, getBlobApiErrorMessage } from '../lib/apiError';
+import { MfaQrCode } from '../components/MfaQrCode';
 import { LogOut, Trash2, User, ShieldAlert, ArrowLeft, Download, ShieldCheck, KeyRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -275,10 +276,13 @@ export const Settings: React.FC = () => {
             {!mfaEnabled && mfaSetup && (
               <div className="space-y-4">
                 <p className="text-sm text-paper-dark/70">
-                  Adicione esta chave ao seu aplicativo autenticador (Google Authenticator,
-                  Authy etc.) usando a opção de inserir chave manualmente, ou abra o link
+                  Escaneie o QR code com seu aplicativo autenticador (Google Authenticator,
+                  Authy etc.). Se preferir, adicione a chave manualmente ou abra o link
                   de configuração neste aparelho:
                 </p>
+                <div className="flex justify-center sm:justify-start">
+                  <MfaQrCode value={mfaSetup.otpauthUri} />
+                </div>
                 <div>
                   <span className="block text-sm text-paper-dark/60 mb-2" id="settings-mfa-secret-label">
                     Chave secreta
