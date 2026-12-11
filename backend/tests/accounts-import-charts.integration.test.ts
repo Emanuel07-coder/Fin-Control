@@ -83,8 +83,14 @@ describe('Contas, transferência, importação e gráficos (integração)', () =
     expect(list.body.data.find((x: { id: string }) => x.id === accountA2).balance).toBe(80000);
 
     const dash = await request(app).get(`${BASE_URL}/dashboard`).set(auth(a.accessToken)).expect(200);
-    const totals = JSON.stringify(dash.body.data);
-    expect(totals).not.toContain('30000');
+    // Totais não contam a transferência como receita/despesa…
+    expect(dash.body.data.income).toBe(0);
+    expect(dash.body.data.expense).toBe(0);
+    expect(dash.body.data.balance).toBe(0);
+    // …e as pernas da transferência não aparecem nas recentes.
+    const recent = dash.body.data.recentTransactions as Array<{ amount: number; transferGroupId: string | null }>;
+    expect(recent.every((tx) => tx.transferGroupId === null)).toBe(true);
+    expect(recent.some((tx) => tx.amount === 30000)).toBe(false);
   });
 
   it('isolamento: B não transfere usando conta do A', async () => {
