@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { prisma } from '../config/database';
+import { prisma, withRlsTransaction } from '../config/database';
 import { AppError } from '../utils/AppError';
 import { TransactionInput, TransactionUpdateInput, TransactionBatchInput } from '../utils/schemas';
 import { z } from 'zod';
@@ -69,7 +69,7 @@ export const createTransactionService = async (userId: string, data: Transaction
     description: data.description, date: occurrenceDate(baseDate, data.recurrence, i + 1),
     recurrence: data.recurrence, recurrenceGroupId: groupId, recurrenceIndex: i + 1,
   }));
-  const transaction = await prisma.$transaction(async (tx) => {
+  const transaction = await withRlsTransaction(async (tx) => {
     const main = await tx.transaction.create({
       data: { userId, categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId ?? null,
         description: data.description, date: baseDate, recurrence: data.recurrence,
@@ -91,7 +91,7 @@ export const updateTransactionService = async (
   if (data.accountId) await assertAccessibleAccount(userId, data.accountId);
   // Item + ocorrências futuras da série na mesma transação: ou atualiza
   // tudo, ou nada (sem série meio-atualizada se algo falhar no meio).
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await withRlsTransaction(async (tx) => {
     const main = await tx.transaction.update({
       where: { id: transactionId },
       data: { categoryId: data.categoryId, type: data.type, amount: data.amount, accountId: data.accountId,

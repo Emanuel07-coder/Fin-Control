@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { prisma } from '../config/database';
+import { prisma, withRlsTransaction } from '../config/database';
 import { AppError } from '../utils/AppError';
 import { AccountInput, AccountUpdateInput, TransferInput } from '../utils/schemas';
 
@@ -82,21 +82,22 @@ export const createTransferService = async (userId: string, data: TransferInput)
   const transferGroupId = crypto.randomUUID();
   const date = new Date(data.date);
   const description = data.description || `Transferência ${from.name} → ${to.name}`;
-  const [outgoing, incoming] = await prisma.$transaction([
-    prisma.transaction.create({
+  const [outgoing, incoming] = await withRlsTransaction(async (tx) => {
+    const out = await tx.transaction.create({
       data: {
         userId, categoryId: category.id, accountId: from.id, type: 'EXPENSE',
         amount: data.amount, description, date, transferGroupId,
       },
       include: { category: true, account: true },
-    }),
-    prisma.transaction.create({
+    });
+    const inc = await tx.transaction.create({
       data: {
         userId, categoryId: category.id, accountId: to.id, type: 'INCOME',
         amount: data.amount, description, date, transferGroupId,
       },
       include: { category: true, account: true },
-    }),
-  ]);
+    });
+    return [out, inc] as const;
+  });
   return { transfer: { transferGroupId, outgoing, incoming }, statusCode: 201 };
 };
