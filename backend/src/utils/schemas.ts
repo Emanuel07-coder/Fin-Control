@@ -13,6 +13,19 @@ export const loginSchema = z.object({
   password: z.string().min(8),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().email('Email inválido'),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1, 'Token é obrigatório'),
+  password: z.string().min(8, 'Senha deve ter pelo menos 8 caracteres').max(72),
+});
+
+export const verifyEmailSchema = z.object({
+  token: z.string().min(1, 'Token é obrigatório'),
+});
+
 export const refreshSchema = z.object({
   refreshToken: z.string().min(1).optional(),
 });
@@ -122,6 +135,9 @@ export type CategoryFilters = z.infer<typeof categoryFiltersSchema>;
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 export type RefreshInput = z.infer<typeof refreshSchema>;
 export type LogoutInput = z.infer<typeof logoutSchema>;
 export type ProfileInput = z.infer<typeof profileSchema>;
