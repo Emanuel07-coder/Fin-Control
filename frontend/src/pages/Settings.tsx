@@ -5,6 +5,7 @@ import { Input } from '../components/ui/input';
 import { Modal } from '../components/ui/modal';
 import { Alert } from '../components/ui/alert';
 import api from '../services/api';
+import { useThemeStore, ThemePreference } from '../store/themeStore';
 import { getApiErrorMessage, getBlobApiErrorMessage } from '../lib/apiError';
 import { LogOut, Trash2, User, ShieldAlert, ArrowLeft, Download, ShieldCheck, KeyRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -19,6 +20,8 @@ const formatSecret = (secret: string): string =>
 
 export const Settings: React.FC = () => {
   const { user, logout, deleteAccount, updateUser } = useAuth();
+  const theme = useThemeStore((state) => state.theme);
+  const setTheme = useThemeStore((state) => state.setTheme);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
@@ -206,6 +209,15 @@ export const Settings: React.FC = () => {
                 <option value="USD">Dólar (USD)</option>
                 <option value="EUR">Euro (EUR)</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-sm text-paper-dark/60 mb-2" htmlFor="settings-theme">Tema</label>
+              <select id="settings-theme" value={theme} onChange={(e) => setTheme(e.target.value as ThemePreference)} className="w-full p-3 rounded-lg bg-charcoal-light border border-charcoal-lighter text-paper-dark">
+                <option value="dark">Escuro</option>
+                <option value="light">Claro</option>
+                <option value="system">Sistema</option>
+              </select>
+              <p className="text-xs text-paper-dark/50 mt-1">A mudança é imediata e fica salva neste navegador.</p>
             </div>
             <Button onClick={handleSaveProfile}>Salvar perfil</Button>
             <div className="pt-4 border-t border-charcoal-lighter space-y-4">
