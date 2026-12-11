@@ -3,6 +3,13 @@ import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { Alert } from '../components/ui/alert';
 
+const H2: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">{children}</h2>
+);
+const UL: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <ul className="ml-6 space-y-2 text-sm text-paper-dark/70 list-disc">{children}</ul>
+);
+
 export const PrivacyPolicy: React.FC = () => {
   return (
     <div className="min-h-screen bg-rich-black p-4 sm:p-6 md:p-8 max-w-3xl mx-auto">
@@ -17,87 +24,102 @@ export const PrivacyPolicy: React.FC = () => {
         </div>
 
         <Alert variant="info" title="Última atualização">
-          05 de novembro de 2026
+          11 de dezembro de 2026
         </Alert>
 
         <div className="space-y-6 text-paper-dark/70 text-sm leading-relaxed">
           <p>
-            Esta Política de Privacidade explica como o FinControl coleta, usa,
-            armazena e protege seus dados pessoais, em conformidade com a Lei
-            Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).
+            Esta Política explica como o FinControl, mantido por Emanuel Campos
+            dos Santos (o &ldquo;controlador&rdquo;), coleta, usa, armazena e
+            protege seus dados pessoais, em conformidade com a Lei Geral de
+            Proteção de Dados (LGPD - Lei nº 13.709/2018).
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            1. Dados Coletados
-          </h2>
-          <p>
-            Coletamos os seguintes dados pessoais:
-          </p>
-          <ul className="ml-6 space-y-2 text-sm text-paper-dark/70 list-disc">
-            <li>Nome completo, endereço de e-mail e senha (hashed)</li>
-            <li>Moeda de preferência (padrão: BRL)</li>
-            <li>Preferência de tema escuro/claro</li>
-            <li>Transações financeiras (descrição, valor, tipo, data, categoria)</li>
-            <li>Categorias personalizadas e orçamentos mensais</li>
-          </ul>
+          <H2>1. Dados que tratamos</H2>
+          <UL>
+            <li>Conta: nome, e-mail e senha (guardada só como hash, nunca em texto puro).</li>
+            <li>Finanças que você lança: transações, categorias, orçamentos, contas e transferências.</li>
+            <li>Importações: dados dos extratos OFX/CSV que você envia e uma impressão digital para evitar duplicidade. O arquivo é lido no seu navegador; só as transações confirmadas são enviadas.</li>
+            <li>Segurança: tokens de sessão, verificação e recuperação de senha (só o hash), e, se você ativar a autenticação em dois fatores, o segredo do autenticador cifrado.</li>
+            <li>Registros técnicos: endereço IP, identificador de requisição e registros de acesso e de erro sem conteúdo financeiro, usados para segurança e diagnóstico.</li>
+            <li>Preferências no seu navegador: tema, moeda e consentimento de cookies.</li>
+          </UL>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            2. Finalidade do Tratamento
-          </h2>
-          <p>
-            Seus dados são utilizados para:
-          </p>
-          <ul className="ml-6 space-y-2 text-sm text-paper-dark/70 list-disc">
-            <li>Autenticação e gerenciamento de sua conta</li>
-            <li>Registro e controle de suas transações financeiras</li>
-            <li>Cálculo de saldo, receitas e despesas</li>
-            <li>Geração de alertas de orçamento</li>
-            <li>Exportação de dados (direito à portabilidade)</li>
-            <li>Exclusão de dados (direito ao esquecimento)</li>
-          </ul>
+          <H2>2. Para que usamos, e com qual base legal</H2>
+          <UL>
+            <li>Executar o serviço que você contratou ao criar a conta: autenticação, registro financeiro, gráficos, orçamentos, importação e exportação (execução de contrato).</li>
+            <li>Proteger sua conta e o serviço: limites de tentativas, trava de login, detecção de abuso e registros de segurança (legítimo interesse e cumprimento de obrigação legal).</li>
+            <li>Enviar e-mails essenciais: verificação de conta e recuperação de senha. Não enviamos marketing.</li>
+            <li>Medição de uso do site somente com o seu consentimento no banner de cookies, revogável a qualquer momento.</li>
+          </UL>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            3. Compartilhamento de Dados
-          </h2>
+          <H2>3. Quem processa dados por nós</H2>
           <p>
-            O FinControl não compartilha seus dados pessoais com terceiros,
-            exceto quando exigido por lei ou com seu consentimento explícito.
+            Não vendemos seus dados. Para o serviço funcionar, operadores
+            tratam dados apenas sob nossas instruções:
           </p>
-
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            4. Seus Direitos (LGPD)
-          </h2>
+          <UL>
+            <li>Supabase: banco de dados.</li>
+            <li>Render: servidor da aplicação e registros técnicos.</li>
+            <li>Vercel: hospedagem do site e, com consentimento, medição de uso.</li>
+            <li>Resend: envio dos e-mails de verificação e recuperação.</li>
+            <li>Upstash: limites anti-abuso, com chaves derivadas por hash do e-mail.</li>
+            <li>Sentry: relatórios de erro higienizados, sem corpo de requisição nem dados financeiros.</li>
+            <li>Namecheap: registro do domínio e encaminhamento de e-mail de contato.</li>
+          </UL>
           <p>
-            Você pode, a qualquer momento:
-          </p>
-          <ul className="ml-6 space-y-2 text-sm text-paper-dark/70 list-disc">
-            <li>Acessar seus dados pessoais</li>
-            <li>Corrigir dados incompletos ou desatualizados</li>
-            <li>Exportar todos os seus dados em formato JSON</li>
-            <li>Excluir sua conta e todos os dados associados</li>
-            <li>Revogar seu consentimento</li>
-          </ul>
-
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            5. Segurança dos Dados
-          </h2>
-          <p>
-            Utilizamos criptografia de senhas com bcryptjs, tokens JWT com
-            expiração curta, cookies HttpOnly e SameSite, e Row Level Security
-            (RLS) no banco de dados para garantir que cada usuário acesse apenas
-            seus próprios dados.
+            Alguns desses operadores processam dados fora do Brasil, como nos
+            Estados Unidos. Ao usar o FinControl, você está ciente dessa
+            transferência internacional necessária à operação do serviço.
           </p>
 
-          <h2 className="text-lg font-display font-bold text-paper-dark mt-8 mb-2">
-            6. Contato e Encarregado (DPO)
-          </h2>
+          <H2>4. Cookies e armazenamento local</H2>
           <p>
-            Para exercer seus direitos ou tirar dúvidas sobre esta Política de
-            Privacidade, entre em contato através da seção
+            Usamos um cookie essencial de sessão (HttpOnly) para manter você
+            conectado com segurança. Preferências como tema e consentimento
+            ficam no armazenamento local do navegador. Medição de uso só é
+            ativada com o seu consentimento.
+          </p>
+
+          <H2>5. Retenção e exclusão</H2>
+          <p>
+            Seus dados ficam enquanto sua conta existir. Ao excluir a conta em
+            Configurações, suas informações pessoais e financeiras são apagadas
+            do banco. Registros técnicos de segurança são mantidos pelo período
+            necessário à proteção do serviço e ao cumprimento de obrigações
+            legais, e depois descartados. Backups, quando existirem, seguem o
+            ciclo de rotação do provedor do banco.
+          </p>
+
+          <H2>6. Segurança</H2>
+          <p>
+            Senhas com hash forte, tokens de sessão rotacionados e guardados
+            como hash, cookies HttpOnly, proteção contra CSRF, limites de
+            tentativas, isolamento entre usuários aplicado também no banco de
+            dados (Row Level Security) e segredo de dois fatores cifrado.
+            Nenhum sistema é infalível; se algo acontecer com seus dados,
+            avisaremos pelos canais disponíveis.
+          </p>
+
+          <H2>7. Seus direitos (LGPD)</H2>
+          <p>Você pode, a qualquer momento:</p>
+          <UL>
+            <li>Acessar e corrigir seus dados.</li>
+            <li>Exportar seus dados em Configurações.</li>
+            <li>Excluir sua conta e os dados associados.</li>
+            <li>Revogar consentimentos e pedir informações sobre o tratamento.</li>
+          </UL>
+
+          <H2>8. Contato</H2>
+          <p>
+            Para exercer seus direitos ou tirar dúvidas, escreva para{' '}
+            <strong>privacy@fin-control.me</strong>. O FinControl é mantido por
+            uma pessoa, então a resposta pode levar alguns dias úteis. Você
+            também pode ajustar seus dados na seção{' '}
             <Link to="/settings" className="text-gold-accent hover:text-gold-light">
               Configurações
             </Link>
-            ou envie um e-mail para <strong>privacy@fincontrol.app</strong>.
+            .
           </p>
 
           <div className="mt-8 pt-6 border-t border-charcoal-lighter">
