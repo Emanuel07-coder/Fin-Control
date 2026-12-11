@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import prisma from '../config/database';
+import prisma, { withRlsTransaction } from '../config/database';
 import { AppError } from './AppError';
 
 export const hashRefreshToken = (token: string): string =>
@@ -105,7 +105,7 @@ export const rotateRefreshToken = async (
 
   // Invalidar o antigo e persistir o novo de forma atômica (ACID)
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  await prisma.$transaction(async (tx) => {
+  await withRlsTransaction(async (tx) => {
     await tx.refreshToken.delete({ where: { token: hashRefreshToken(oldToken) } });
     await tx.refreshToken.create({
       data: {
