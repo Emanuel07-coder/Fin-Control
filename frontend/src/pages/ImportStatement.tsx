@@ -13,6 +13,7 @@ import {
   duplicateKey,
   parseStatement,
   suggestCategory,
+  validateStatementFile,
 } from '../lib/statementImport';
 import { useQueryClient } from '@tanstack/react-query';
 import { getApiErrorMessage } from '../lib/apiError';
@@ -58,6 +59,12 @@ const ImportStatement: React.FC = () => {
     setError('');
     setResult('');
     setFileName(file.name);
+    const validationError = validateStatementFile(file.name, file.size);
+    if (validationError) {
+      setRows([]);
+      setError(validationError);
+      return;
+    }
     try {
       const content = await file.text();
       const parsed = parseStatement(file.name, content);
@@ -166,6 +173,8 @@ const ImportStatement: React.FC = () => {
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                // Limpa o input para o mesmo arquivo poder ser escolhido de novo após um erro.
+                e.target.value = '';
                 if (file) void handleFile(file);
               }}
             />
