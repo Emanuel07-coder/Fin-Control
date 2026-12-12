@@ -25,7 +25,7 @@ import {
 } from '../utils/schemas';
 import { normalizeEmail } from '../utils/emailAddress';
 import {
-  loginRetryAfterSeconds,
+  reserveLoginAttempt,
   recordLoginFailure,
   recordLoginSuccess,
   tryConsumeForgotPassword,
@@ -124,82 +124,87 @@ export const loginService = async (req: AuthRequest, res: Response) => {
   const validated = loginSchema.parse(req.body);
   const { password, totpCode } = validated as LoginInput;
   const email = normalizeEmail((validated as LoginInput).email);
-
   // Trava progressiva por conta (além do rate limit por IP): vale também
-  // para e-mail inexistente, para não virar oráculo de enumeração.
-  const retryAfterSeconds = await loginRetryAfterSeconds(email);
-  if (retryAfterSeconds !== null) {
+  // para e-mail inexistente, para não virar oráculo de enumeração. A
+  // tentativa é reservada atomicamente antes de comparar a senha, para
+  // uma rajada paralela não passar inteira antes de a trava fechar.
+  const reservation = await reserveLoginAttempt(email);
+  if (reservation.retryAfterSeconds !== null) {
     throw new AppError(
       'Muitas tentativas de login. Aguarde alguns instantes e tente novamente.',
       429,
       'LOGIN_LOCKED',
-      { retryAfterSeconds },
+      { retryAfterSeconds: reservation.retryAfterSeconds },
     );
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
-  // Sempre compara com um hash (real ou descartável) e usa a mesma mensagem,
-  // para não revelar se o e-mail existe.
-  const isPasswordValid = await comparePassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
-  if (!user || !isPasswordValid) {
-    await recordLoginFailure(email);
-    throw new AppError('Credenciais inválidas', 401);
-  }
-
-  // MFA TOTP opcional: senha certa + MFA ativo sem código -> desafio
-  // (401 MFA_REQUIRED, sem sessão e sem contar como falha de senha).
-  // O frontend pede o código e repete o login com totpCode.
-  if (user.totpEnabledAt && user.totpSecretEncrypted) {
-    if (!totpCode) {
-      throw new AppError(
-        'Informe o código de autenticação em duas etapas.',
-        401,
-        'MFA_REQUIRED',
-      );
-    }
-    let acceptedCounter: number | null = null;
-    try {
-      acceptedCounter = verifyTotpCode(decryptTotpSecret(user.totpSecretEncrypted), totpCode, {
-        lastUsedCounter: user.totpLastUsedCounter,
-      });
-    } catch {
-      acceptedCounter = null;
-    }
-    if (acceptedCounter === null) {
+  try {
+    const user = await prisma.user.findUnique({ where: { email } });
+    // Sempre compara com um hash (real ou descartável) e usa a mesma mensagem,
+    // para não revelar se o e-mail existe.
+    const isPasswordValid = await comparePassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    if (!user || !isPasswordValid) {
       await recordLoginFailure(email);
-      throw new AppError('Código de autenticação inválido.', 401, 'MFA_INVALID');
+      throw new AppError('Credenciais inválidas', 401);
     }
-    // Anti-replay: o mesmo código (contador) não entra duas vezes.
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { totpLastUsedCounter: acceptedCounter },
+
+    // MFA TOTP opcional: senha certa + MFA ativo sem código -> desafio
+    // (401 MFA_REQUIRED, sem sessão e sem contar como falha de senha).
+    // O frontend pede o código e repete o login com totpCode.
+    if (user.totpEnabledAt && user.totpSecretEncrypted) {
+      if (!totpCode) {
+        throw new AppError(
+          'Informe o código de autenticação em duas etapas.',
+          401,
+          'MFA_REQUIRED',
+        );
+      }
+      let acceptedCounter: number | null = null;
+      try {
+        acceptedCounter = verifyTotpCode(decryptTotpSecret(user.totpSecretEncrypted), totpCode, {
+          lastUsedCounter: user.totpLastUsedCounter,
+        });
+      } catch {
+        acceptedCounter = null;
+      }
+      if (acceptedCounter === null) {
+        await recordLoginFailure(email);
+        throw new AppError('Código de autenticação inválido.', 401, 'MFA_INVALID');
+      }
+      // Anti-replay: o mesmo código (contador) não entra duas vezes.
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { totpLastUsedCounter: acceptedCounter },
+      });
+    }
+
+    await recordLoginSuccess(email);
+
+    // Sessões múltiplas: um novo login NÃO derruba os outros dispositivos.
+    // Apenas tokens já expirados são limpos oportunisticamente.
+    await prisma.refreshToken.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } });
+
+    const { accessToken, refreshToken } = generateAuthTokens(user.id);
+    const csrfToken = generateCsrfToken();
+
+    await prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        token: hashRefreshToken(refreshToken),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
     });
+
+    setAuthCookies(res, { accessToken, refreshToken, csrfToken });
+
+    const safeUser = toSafeUser(user);
+    return {
+      message: 'Login realizado com sucesso',
+      data: { user: safeUser, tokens: { accessToken }, csrfToken },
+    };
+  } finally {
+    await reservation.release();
   }
-
-  await recordLoginSuccess(email);
-
-  // Sessões múltiplas: um novo login NÃO derruba os outros dispositivos.
-  // Apenas tokens já expirados são limpos oportunisticamente.
-  await prisma.refreshToken.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } });
-
-  const { accessToken, refreshToken } = generateAuthTokens(user.id);
-  const csrfToken = generateCsrfToken();
-
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      token: hashRefreshToken(refreshToken),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    },
-  });
-
-  setAuthCookies(res, { accessToken, refreshToken, csrfToken });
-
-  const safeUser = toSafeUser(user);
-  return {
-    message: 'Login realizado com sucesso',
-    data: { user: safeUser, tokens: { accessToken }, csrfToken },
-  };
 };
 
 export const refreshService = async (req: AuthRequest, res: Response) => {
