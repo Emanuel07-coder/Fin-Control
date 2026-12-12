@@ -6,6 +6,28 @@ import { Category, TransactionType } from '../types';
  * confirmadas pelo usuário são enviadas para a API.
  */
 
+/** Teto de tamanho do extrato: acima disso a aba trava lendo/parseando. */
+export const MAX_STATEMENT_FILE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Valida nome e tamanho antes de ler o arquivo. O atributo `accept` do
+ * input é só uma dica do navegador e pode ser contornado renomeando o
+ * arquivo, então a extensão é conferida aqui também. Retorna a mensagem
+ * de erro para o usuário, ou null se o arquivo pode ser lido.
+ */
+export const validateStatementFile = (fileName: string, sizeBytes: number): string | null => {
+  if (!/\.(ofx|csv)$/i.test(fileName.trim())) {
+    return 'Formato não aceito. Envie um extrato OFX ou CSV do seu banco.';
+  }
+  if (sizeBytes === 0) {
+    return 'O arquivo está vazio. Exporte o extrato de novo e tente outra vez.';
+  }
+  if (sizeBytes > MAX_STATEMENT_FILE_BYTES) {
+    return 'Arquivo muito grande (limite de 5 MB). Exporte um período menor do extrato e tente de novo.';
+  }
+  return null;
+};
+
 export interface ImportedTransaction {
   date: string; // YYYY-MM-DD
   description: string;
