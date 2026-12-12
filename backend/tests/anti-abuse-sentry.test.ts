@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   loginRetryAfterSeconds,
+  reserveLoginAttempt,
   recordLoginFailure,
   recordLoginSuccess,
   tryConsumeForgotPassword,
@@ -43,6 +44,32 @@ describe('anti-abuso sem Redis configurado (fallback memória)', () => {
     await recordLoginSuccess('ana@example.com');
     expect(await loginRetryAfterSeconds('ana@example.com')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reserva fecha a rajada paralela: só 5 vagas por conta', async () => {
+    const reservations = await Promise.all(
+      Array.from({ length: 30 }, () => reserveLoginAttempt('rajada@example.com')),
+    );
+    const granted = reservations.filter((r) => r.retryAfterSeconds === null);
+    const refused = reservations.filter((r) => r.retryAfterSeconds !== null);
+    expect(granted).toHaveLength(5);
+    expect(refused).toHaveLength(25);
+    // Liberar uma vaga abre exatamente uma nova.
+    await granted[0].release();
+    const extra = await reserveLoginAttempt('rajada@example.com');
+    expect(extra.retryAfterSeconds).toBeNull();
+    const blocked = await reserveLoginAttempt('rajada@example.com');
+    expect(blocked.retryAfterSeconds).not.toBeNull();
+    await Promise.all([...granted.slice(1), extra].map((r) => r.release()));
+  });
+
+  it('falhas já registradas reduzem as vagas da rajada', async () => {
+    for (let i = 0; i < 4; i += 1) await recordLoginFailure('quase@example.com');
+    const first = await reserveLoginAttempt('quase@example.com');
+    expect(first.retryAfterSeconds).toBeNull();
+    const second = await reserveLoginAttempt('quase@example.com');
+    expect(second.retryAfterSeconds).not.toBeNull();
+    await first.release();
   });
 
   it('forgot: teto de 3/hora na memória', async () => {
