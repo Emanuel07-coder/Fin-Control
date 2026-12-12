@@ -45,6 +45,7 @@ const LOGIN_STATE_TTL_MS = 24 * 60 * 60 * 1000;
  */
 export class LoginThrottle {
   private states = new Map<string, LoginState>();
+  private inFlight = new Map<string, number>();
 
   constructor(private now: () => number = Date.now) {}
 
@@ -80,8 +81,36 @@ export class LoginThrottle {
     this.states.delete(email);
   }
 
+  /**
+   * Reserva atômica de tentativa (síncrona, sem await entre checar e
+   * reservar): só libera se falhas já registradas + tentativas em andamento
+   * forem menos que o teto. Fecha a rajada paralela em que dezenas de
+   * requisições passam na checagem antes de qualquer falha ser registrada.
+   * Retorna segundos de espera se recusada, ou null se reservada; quem
+   * reservou deve chamar releaseAttempt ao terminar, sempre.
+   */
+  reserveAttempt(email: string): number | null {
+    const retry = this.retryAfterSeconds(email);
+    if (retry !== null) return retry;
+    const state = this.states.get(email);
+    const failures =
+      state && this.now() - state.updatedAt <= LOGIN_STATE_TTL_MS ? state.failures : 0;
+    const flying = this.inFlight.get(email) ?? 0;
+    if (failures + flying >= LOGIN_MAX_FAILURES) return 1;
+    this.inFlight.set(email, flying + 1);
+    pruneOldest(this.inFlight);
+    return null;
+  }
+
+  releaseAttempt(email: string): void {
+    const flying = this.inFlight.get(email) ?? 0;
+    if (flying <= 1) this.inFlight.delete(email);
+    else this.inFlight.set(email, flying - 1);
+  }
+
   clear(): void {
     this.states.clear();
+    this.inFlight.clear();
   }
 }
 
@@ -205,6 +234,99 @@ local count = redis.call('INCR', KEYS[1])
 if count == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
 return count
 `;
+
+const LOGIN_RESERVE_SCRIPT = `
+local now = tonumber(ARGV[1])
+local maxFailures = tonumber(ARGV[2])
+local ttlMs = tonumber(ARGV[3])
+local failures, lockedUntil, updatedAt = 0, 0, 0
+local raw = redis.call('GET', KEYS[1])
+if raw then
+  local ok, state = pcall(cjson.decode, raw)
+  if ok and type(state) == 'table' then
+    failures = tonumber(state.failures) or 0
+    lockedUntil = tonumber(state.lockedUntil) or 0
+    updatedAt = tonumber(state.updatedAt) or 0
+  end
+end
+if now - updatedAt > ttlMs then failures, lockedUntil = 0, 0 end
+if lockedUntil > now then return math.ceil((lockedUntil - now) / 1000) end
+local flying = tonumber(redis.call('GET', KEYS[2]) or '0')
+if failures + flying >= maxFailures then return 1 end
+redis.call('INCR', KEYS[2])
+redis.call('EXPIRE', KEYS[2], 60)
+return 0
+`;
+
+const LOGIN_RELEASE_SCRIPT = `
+local flying = tonumber(redis.call('GET', KEYS[1]) or '0')
+if flying <= 1 then
+  redis.call('DEL', KEYS[1])
+else
+  redis.call('DECR', KEYS[1])
+end
+return 0
+`;
+
+export interface LoginReservation {
+  /** null se a tentativa foi reservada; senão, segundos de espera. */
+  retryAfterSeconds: number | null;
+  /** Libera a vaga reservada. Chamar sempre, uma única vez. */
+  release: () => Promise<void>;
+}
+
+/**
+ * Reserva atômica de tentativa de login, antes de comparar a senha:
+ * só libera se falhas registradas + tentativas em andamento forem menos
+ * que o teto, fechando a rajada paralela. Sem Redis, ou se ele falhar,
+ * a reserva é na memória do processo — e a liberação volta para o mesmo
+ * lugar onde a reserva foi feita.
+ */
+export const reserveLoginAttempt = async (email: string): Promise<LoginReservation> => {
+  const memoryReservation = (): LoginReservation => {
+    const retry = loginThrottle.reserveAttempt(email);
+    let released = false;
+    return {
+      retryAfterSeconds: retry,
+      release: async () => {
+        if (retry === null && !released) {
+          released = true;
+          loginThrottle.releaseAttempt(email);
+        }
+      },
+    };
+  };
+  if (!isRedisAntiAbuseEnabled()) return memoryReservation();
+  try {
+    const retry = await redisCommand([
+      'EVAL',
+      LOGIN_RESERVE_SCRIPT,
+      2,
+      emailKey('login', email),
+      emailKey('login-inflight', email),
+      Date.now(),
+      LOGIN_MAX_FAILURES,
+      LOGIN_STATE_TTL_MS,
+    ]);
+    const retryAfterSeconds = typeof retry === 'number' && retry > 0 ? retry : null;
+    let released = false;
+    return {
+      retryAfterSeconds,
+      release: async () => {
+        if (retryAfterSeconds !== null || released) return;
+        released = true;
+        try {
+          await redisCommand(['EVAL', LOGIN_RELEASE_SCRIPT, 1, emailKey('login-inflight', email)]);
+        } catch {
+          logRedisFallback('login_release_attempt');
+        }
+      },
+    };
+  } catch {
+    logRedisFallback('login_reserve_attempt');
+    return memoryReservation();
+  }
+};
 
 /** Segundos restantes de bloqueio de login, ou null se liberado. */
 export const loginRetryAfterSeconds = async (email: string): Promise<number | null> => {
