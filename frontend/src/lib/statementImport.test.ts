@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_STATEMENT_FILE_BYTES,
   parseCSV,
   parseOFX,
   parseSignedAmountToCentavos,
   suggestCategory,
+  validateStatementFile,
 } from './statementImport';
 import { Category } from '../types';
 
@@ -76,5 +78,23 @@ describe('suggestCategory', () => {
     expect(
       suggestCategory({ date: '2026-12-01', description: 'Pix recebido', amount: 100, type: 'INCOME' }, categories)?.id,
     ).toBe('3');
+  });
+});
+
+describe('validateStatementFile', () => {
+  it('accepts OFX and CSV up to the size limit', () => {
+    expect(validateStatementFile('extrato.ofx', 1024)).toBeNull();
+    expect(validateStatementFile('extrato.CSV', MAX_STATEMENT_FILE_BYTES)).toBeNull();
+  });
+
+  it('rejects other extensions, even renamed files', () => {
+    expect(validateStatementFile('foto.svg', 1024)).toMatch(/OFX ou CSV/);
+    expect(validateStatementFile('extrato.zip', 1024)).toMatch(/OFX ou CSV/);
+    expect(validateStatementFile('extrato', 1024)).toMatch(/OFX ou CSV/);
+  });
+
+  it('rejects empty and oversized files before reading', () => {
+    expect(validateStatementFile('extrato.csv', 0)).toMatch(/vazio/);
+    expect(validateStatementFile('extrato.ofx', MAX_STATEMENT_FILE_BYTES + 1)).toMatch(/5 MB/);
   });
 });
